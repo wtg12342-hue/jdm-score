@@ -40,11 +40,15 @@ def setup():
     csr_b64 = "".join(l for l in open(csr).read().splitlines() if "-----" not in l)
     cert = call("POST", "/certificates", {"data": {"type": "certificates",
                 "attributes": {"certificateType": "DISTRIBUTION", "csrContent": csr_b64}}})["data"]
+    env("SIGN_IDS", f"{cert['id']},")  # so cleanup revokes it even if a later step fails
     der = base64.b64decode(cert["attributes"]["certificateContent"])
     open(os.path.join(TMP, "dist.cer"), "wb").write(der)
     sh("openssl", "x509", "-inform", "DER", "-in", os.path.join(TMP, "dist.cer"), "-out", os.path.join(TMP, "dist.pem"))
     p12 = os.path.join(TMP, "dist.p12")
-    sh("openssl", "pkcs12", "-export", "-legacy", "-inkey", key, "-in", os.path.join(TMP, "dist.pem"), "-out", p12, "-passout", "pass:ci")
+    args = ["-export", "-inkey", key, "-in", os.path.join(TMP, "dist.pem"), "-out", p12, "-passout", "pass:ci"]
+    # OpenSSL 3 needs -legacy for a .p12 that macOS can import; LibreSSL (macOS's openssl) has no such flag
+    if subprocess.run(["openssl", "pkcs12", "-legacy", *args], capture_output=True).returncode != 0:
+        sh("openssl", "pkcs12", *args)
 
     bid = call("GET", "/bundleIds", params={"filter[identifier]": BUNDLE})["data"]
     bid = next(b for b in bid if b["attributes"]["identifier"] == BUNDLE)["id"]
@@ -69,10 +73,21 @@ def setup():
 def cleanup():
     ids = os.environ.get("SIGN_IDS", "")
     if ids:
-        cid, pid = ids.split(",")
-        call("DELETE", f"/profiles/{pid}", ok=(204, 404, 409))
-        call("DELETE", f"/certificates/{cid}", ok=(204, 404, 409))
-        print("removed certificate", cid, "and profile", pid)
+        cid, pid = (ids.split(",") + [""])[:2]
+        if pid: call("DELETE", f"/profiles/{pid}", ok=(204, 404, 409))
+        if cid: call("DELETE", f"/certificates/{cid}", ok=(204, 404, 409))
+        print("removed certificate", cid, "and profile", pid or "-")
     if os.path.exists(KC): subprocess.run(["security", "delete-keychain", KC])
 
-{"setup": setup, "cleanup": cleanup}[sys.argv[1]]()
+def listing():
+    for c in call("GET", "/certificates", params={"limit": 50})["data"]:
+        a = c["attributes"]; print("cert", c["id"], a.get("certificateType"), a.get("name"), a.get("displayName"), a.get("expirationDate"))
+    for p in call("GET", "/profiles", params={"limit": 50})["data"]:
+        a = p["attributes"]; print("profile", p["id"], a.get("name"), a.get("profileType"), a.get("createdDate"))
+
+def revoke(cid):
+    call("DELETE", f"/certificates/{cid}", ok=(204, 404, 409)); print("revoked", cid)
+
+cmd = sys.argv[1]
+if cmd == "revoke": revoke(sys.argv[2])
+else: {"setup": setup, "cleanup": cleanup, "list": listing}[cmd]()

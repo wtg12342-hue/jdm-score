@@ -80,6 +80,7 @@ jobs:
       - name: temporary App Store certificate + profile (removed at the end)
         run: |
           pip3 install --break-system-packages -q pyjwt cryptography requests 2>/dev/null || pip3 install -q pyjwt cryptography requests
+          python3 .github/ios/signing.py list
           python3 .github/ios/signing.py setup
       - name: archive (signed for the App Store)
         run: |
