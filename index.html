@@ -4464,6 +4464,7 @@ window.addEventListener('load',()=>setTimeout(()=>{try{const lo=document.getElem
   <p class="pro-state" id="proState" hidden></p>
   <ul class="pro-list"><li>곡 저장 무제한 (무료는 3곡)</li><li>구간 반복</li><li>학생에게 보내기</li></ul>
   <p class="pro-price">4,900원 <small>한 번 결제로 계속</small></p>
+  <button class="lic-go" id="proTrial" hidden style="margin-bottom:10px">7일 무료 체험 시작</button>
   <a class="lic-go" id="proBuy" href="#" target="_blank" rel="noopener" style="display:block;text-decoration:none;line-height:52px">구매하기</a>
   <details class="pro-code" id="proCodeBox"><summary>코드가 있어요</summary>
     <input id="proIn" type="text" placeholder="받은 코드를 넣어 주세요" autocomplete="off" autocapitalize="characters" spellcheck="false">
@@ -4484,8 +4485,10 @@ window.addEventListener('load',()=>setTimeout(()=>{try{const lo=document.getElem
   const put=(k,v)=>{try{localStorage.setItem('jdmPro.'+k,JSON.stringify(v))}catch(e){}};
   if(enabled&&test==='test'&&!ss.getItem('proTestInit')){ss.setItem('proTestInit','1');put('t0',Date.now()-8*864e5);put('lic',null)}
   if(enabled&&test==='trial'&&!ss.getItem('proTestInit')){ss.setItem('proTestInit','1');put('t0',Date.now());put('lic',null)}
-  if(enabled&&!get('t0',0))put('t0',Date.now());
-  const trialLeft=()=>{if(!enabled)return 0;const left=get('t0',Date.now())+TRIAL_DAYS*864e5-Date.now();return left>0?Math.ceil(left/864e5):0};
+  const trialLeft=()=>{if(!enabled)return 0;const t0=get('t0',0);if(!t0)return 0;const left=t0+TRIAL_DAYS*864e5-Date.now();return left>0?Math.ceil(left/864e5):0};
+  const trialUsed=()=>!!get('t0',0);
+  // the iPhone app (and later the stores) plug in here: {trial(), buy(), restore()} → resolve true when done
+  const hook=()=>window.PRO_STORE||null;
   const licensed=()=>{const l=get('lic',null);return !!(l&&l.ok)};
   // the owner's own devices (원장님 모드) always have everything
   const has=()=>!enabled||licensed()||trialLeft()>0||(()=>{try{return localStorage.getItem('jdmOwner')==='1'}catch(e){return false}})();
@@ -4506,10 +4509,18 @@ window.addEventListener('load',()=>setTimeout(()=>{try{const lo=document.getElem
   function open(reason){why=reason||'';const tl=trialLeft(),lic=licensed();
     $('proH').textContent=lic?'Pro를 쓰고 있어요':reason?'이 기능은 Pro에서 쓸 수 있어요':'Pro로 더 편하게 연습해요';
     const st=$('proState');st.hidden=!(lic||tl>0);st.textContent=lic?'고맙습니다! 모든 기능이 열려 있어요.':'무료 체험 '+tl+'일 남았어요';
-    const b=$('proBuy');b.hidden=lic||!CFG.buy;b.style.display=b.hidden?'none':'block';if(CFG.buy)b.href=CFG.buy;
+    const H=hook();const b=$('proBuy');b.hidden=lic||!(CFG.buy||H);b.style.display=b.hidden?'none':'block';if(CFG.buy&&!H)b.href=CFG.buy;
+    $('proTrial').hidden=lic||trialUsed();
     $('proCodeBox').hidden=lic;$('proCodeBox').open=!CFG.buy;$('proErr').hidden=true;$('proIn').value='';
     $('proOv').hidden=false;try{if(typeof pause==='function'&&transport.playing)pause()}catch(e){}}
   function close(){$('proOv').hidden=true}
+  function startTrial(){put('t0',Date.now());close();ui();toast('7일 무료 체험이 시작됐어요. 구간 반복·무제한 저장·학생에게 보내기를 써 보세요.',3500)}
+  $('proTrial').onclick=async()=>{const H=hook();if(H&&H.trial){$('proTrial').disabled=true;try{if(await H.trial())startTrial()}finally{$('proTrial').disabled=false}}else startTrial()};
+  $('proBuy').addEventListener('click',async e=>{const H=hook();if(!H||!H.buy)return;e.preventDefault();$('proBuy').textContent='잠시만요…';
+    try{if(await H.buy())grant('store')}finally{$('proBuy').textContent='구매하기'}});
+  // a store purchase or the account server says this person has Pro
+  function grant(kind){put('lic',{ok:1,kind:kind||'store',at:Date.now()});close();ui();toast('Pro가 열렸어요. 고맙습니다!',3000)}
+  function revoke(kind){const l=get('lic',null);if(l&&l.kind===kind){put('lic',null);ui()}}
   $('proX').onclick=close;$('proOv').addEventListener('click',e=>{if(e.target===$('proOv'))close()});
   const go=async()=>{const c=norm($('proIn').value);if(!c)return;$('proGo').disabled=true;$('proGo').textContent='확인 중…';
     const k=await check(c);$('proGo').disabled=false;$('proGo').textContent='확인';
@@ -4517,7 +4528,7 @@ window.addEventListener('load',()=>setTimeout(()=>{try{const lo=document.getElem
     else{$('proErr').textContent=k===null?'인터넷 연결을 확인하고 다시 눌러 주세요.':'코드가 맞지 않아요. 다시 확인해 주세요.';$('proErr').hidden=false}};
   $('proGo').onclick=go;$('proIn').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
   if($('proBtn'))$('proBtn').onclick=()=>open();
-  window.PRO={active:()=>enabled,has,trialLeft,open,licensed};
+  window.PRO={active:()=>enabled,has,trialLeft,trialUsed,open,licensed,grant,revoke,startTrial};
   ui();setInterval(ui,60000);setTimeout(recheck,4000);
   if(!enabled)return;
   // ---- the gates ----
