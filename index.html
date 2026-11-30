@@ -4466,6 +4466,7 @@ window.addEventListener('load',()=>setTimeout(()=>{try{const lo=document.getElem
   <p class="pro-price">4,900원 <small>한 번 결제로 계속</small></p>
   <button class="lic-go" id="proTrial" hidden style="margin-bottom:10px">7일 무료 체험 시작</button>
   <a class="lic-go" id="proBuy" href="#" target="_blank" rel="noopener" style="display:block;text-decoration:none;line-height:52px">구매하기</a>
+  <button class="lic-k" id="proRestore" hidden style="background:none;border:0;margin:6px auto 0;display:block;text-decoration:underline;cursor:pointer">구매 복원</button>
   <details class="pro-code" id="proCodeBox"><summary>코드가 있어요</summary>
     <input id="proIn" type="text" placeholder="받은 코드를 넣어 주세요" autocomplete="off" autocapitalize="characters" spellcheck="false">
     <p class="lic-e" id="proErr" hidden>코드가 맞지 않아요. 다시 확인해 주세요.</p>
@@ -4479,8 +4480,11 @@ window.addEventListener('load',()=>setTimeout(()=>{try{const lo=document.getElem
   const CFG=/*PRO_CFG*/{"on": false, "org": "", "buy": "", "promo": ["be288b06b3056e4197fd3e3e", "58bfd2eb2e7fc905ff8e13e6", "6564ccc0e49f823228597766", "b193d2d790bb577c13ff0395", "52e5d71a3d5821c97af6f279", "53182ca5c6cd45638c187d57", "2426c11f155fc4cff06ddec7", "b9bb4d490af6f939190bbaec", "9e7bd6896082d7662e018dc3", "1af52199522c4e6e5f530c98", "3931304af6865f37cad8d497", "826f5e282f43730e559952f5", "4f55a385820a91f024fbea1a", "8f7bf4b09ae3687114a19142", "e7ef734700b41f8f7f5274d2", "c809ef77952f35a127d43b15", "c215d7f3633531931918fda0", "e02c41064f7677db32ba9e88", "68f8d45b8d702ef3a334c7a4", "3f3a29ba4a64af7de4d3b4da", "eac71b6f03e535dee1c938e0", "4eb4d494b79eeb9a064d97b0", "bda0b6fc3b73280dd54f058f", "01dc318a60ff00e632798ea7", "ee50e0025eb1cbc3a58835da", "2ad86ed19c447bc66a86a260", "06f633888fda0593a1df0d72", "5357646c47ebc50614b84125", "f7ed6242bc87896b96621d3d", "64f53ba768346ea0c8a92092", "a805c1a22cba20066f3b5fda", "024a74913baf17067143c97c", "8fe8abe697c881ff0b1ba921", "aa322d4605932e7b3322e532", "285e8b65748c8d9d27eaa8b5", "ef9b6ef4895633eb6401fa15", "cb9cac4bf88b36ef53e87189", "8c44741771b4c09642e7444e", "045a614ac3fa3201dd0e9a92", "66190bc2002aea51d9a7eb18", "1866f0e2f03349db9057b0f0", "65c86c4da3c1ca7948b1ed1d", "ef0a5519b577afa072ba31a0", "567760dbe4c973868f0d7746", "6fc8c8d9680249cc68316039", "43b19917a30661e168c4c649", "d130fddbf44937a0c8aa8255", "9a3fc3d8ec14dec77fa6cc16", "2cda5db7cc10543102c942a4", "7a9f33eb7d52111499c6f824"]}/*END*/;
   const TRIAL_DAYS=7,FREE_SONGS=3,ss=window.sessionStorage;
   let test=null;try{const q=new URLSearchParams(location.search).get('pro');if(q==='test'||q==='trial'||q==='off'){ss.setItem('proTest',q)}test=ss.getItem('proTest')}catch(e){}
-  const inPlay=typeof IN_PLAY_APP!=='undefined'&&IN_PLAY_APP;
-  const enabled=!inPlay&&test!=='off'&&(CFG.on||test==='test'||test==='trial');
+  // iPhone app 1.1+ tells us it can sell through Apple (window.JDM_NATIVE, set by the app before the page loads).
+  // The 1.0 app and the Play app never show Pro until their store payment is in.
+  const NATIVE=window.JDM_NATIVE||null,storeIOS=!!(NATIVE&&NATIVE.store&&typeof window.jdmCall==='function');
+  const inPlay=typeof IN_PLAY_APP!=='undefined'&&IN_PLAY_APP&&!storeIOS;
+  const enabled=!inPlay&&test!=='off'&&(CFG.on||storeIOS||test==='test'||test==='trial');
   const get=(k,d)=>{try{const v=localStorage.getItem('jdmPro.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
   const put=(k,v)=>{try{localStorage.setItem('jdmPro.'+k,JSON.stringify(v))}catch(e){}};
   if(enabled&&test==='test'&&!ss.getItem('proTestInit')){ss.setItem('proTestInit','1');put('t0',Date.now()-8*864e5);put('lic',null)}
@@ -4489,6 +4493,12 @@ window.addEventListener('load',()=>setTimeout(()=>{try{const lo=document.getElem
   const trialUsed=()=>!!get('t0',0);
   // the iPhone app (and later the stores) plug in here: {trial(), buy(), restore()} → resolve true when done
   const hook=()=>window.PRO_STORE||null;
+  if(storeIOS)window.PRO_STORE={
+    trial:async()=>{const r=await jdmCall('trial');if(r&&r.t0){put('t0',r.t0);return 'set'}return false},
+    buy:async()=>{const r=await jdmCall('buy');return !!(r&&r.pro)},
+    restore:async()=>{const r=await jdmCall('restore');sync(r);return !!(r&&r.pro)}};
+  // what Apple says this Apple ID owns: Pro, and when the free trial was started
+  function sync(r){if(!r)return;if(r.price){const pp=document.querySelector('#proOv .pro-price');if(pp&&pp.firstChild)pp.firstChild.textContent=r.price+' '}if(r.t0)put('t0',r.t0);if(r.pro)put('lic',{ok:1,kind:'store',at:Date.now()});else{const l=get('lic',null);if(l&&l.kind==='store')put('lic',null)}try{ui()}catch(e){}}
   const licensed=()=>{const l=get('lic',null);return !!(l&&l.ok)};
   // the owner's own devices (원장님 모드) always have everything
   const has=()=>!enabled||licensed()||trialLeft()>0||(()=>{try{return localStorage.getItem('jdmOwner')==='1'}catch(e){return false}})();
@@ -4511,13 +4521,15 @@ window.addEventListener('load',()=>setTimeout(()=>{try{const lo=document.getElem
     const st=$('proState');st.hidden=!(lic||tl>0);st.textContent=lic?'고맙습니다! 모든 기능이 열려 있어요.':'무료 체험 '+tl+'일 남았어요';
     const H=hook();const b=$('proBuy');b.hidden=lic||!(CFG.buy||H);b.style.display=b.hidden?'none':'block';if(CFG.buy&&!H)b.href=CFG.buy;
     $('proTrial').hidden=lic||trialUsed();
-    $('proCodeBox').hidden=lic;$('proCodeBox').open=!CFG.buy;$('proErr').hidden=true;$('proIn').value='';
+    $('proCodeBox').hidden=lic||storeIOS;$('proRestore').hidden=lic||!storeIOS;$('proCodeBox').open=!CFG.buy;$('proErr').hidden=true;$('proIn').value='';
     $('proOv').hidden=false;try{if(typeof pause==='function'&&transport.playing)pause()}catch(e){}}
   function close(){$('proOv').hidden=true}
-  function startTrial(){put('t0',Date.now());close();ui();toast('7일 무료 체험이 시작됐어요. 구간 반복·무제한 저장·학생에게 보내기를 써 보세요.',3500)}
-  $('proTrial').onclick=async()=>{const H=hook();if(H&&H.trial){$('proTrial').disabled=true;try{if(await H.trial())startTrial()}finally{$('proTrial').disabled=false}}else startTrial()};
+  function startTrial(keep){if(keep!=='set')put('t0',Date.now());close();ui();toast('7일 무료 체험이 시작됐어요. 구간 반복·무제한 저장·학생에게 보내기를 써 보세요.',3500)}
+  $('proTrial').onclick=async()=>{const H=hook();if(H&&H.trial){$('proTrial').disabled=true;try{const r=await H.trial();if(r)startTrial(r)}catch(e){toast('체험을 시작하지 못했어요. 잠시 뒤 다시 해 주세요.',3000)}finally{$('proTrial').disabled=false}}else startTrial()};
   $('proBuy').addEventListener('click',async e=>{const H=hook();if(!H||!H.buy)return;e.preventDefault();$('proBuy').textContent='잠시만요…';
-    try{if(await H.buy())grant('store')}finally{$('proBuy').textContent='구매하기'}});
+    try{if(await H.buy())grant('store')}catch(e){toast('구매를 마치지 못했어요. 잠시 뒤 다시 해 주세요.',3000)}finally{$('proBuy').textContent='구매하기'}});
+  $('proRestore').onclick=async()=>{const H=hook();if(!H||!H.restore)return;$('proRestore').textContent='확인 중…';
+    try{const ok=await H.restore();if(ok){close();toast('구매를 복원했어요. Pro가 열렸어요.',3000)}else toast('이 Apple ID로 산 Pro가 없어요.',3000)}catch(e){toast('복원하지 못했어요. 인터넷 연결을 확인해 주세요.',3000)}finally{$('proRestore').textContent='구매 복원'}};
   // a store purchase or the account server says this person has Pro
   function grant(kind){put('lic',{ok:1,kind:kind||'store',at:Date.now()});close();ui();toast('Pro가 열렸어요. 고맙습니다!',3000)}
   function revoke(kind){const l=get('lic',null);if(l&&l.kind===kind){put('lic',null);ui()}}
@@ -4530,6 +4542,7 @@ window.addEventListener('load',()=>setTimeout(()=>{try{const lo=document.getElem
   if($('proBtn'))$('proBtn').onclick=()=>open();
   window.PRO={active:()=>enabled,has,trialLeft,trialUsed,open,licensed,grant,revoke,startTrial};
   ui();setInterval(ui,60000);setTimeout(recheck,4000);
+  if(storeIOS)setTimeout(()=>{jdmCall('status').then(sync).catch(()=>{})},800);
   if(!enabled)return;
   // ---- the gates ----
   const wrap=(name,test)=>{const f=window[name];if(typeof f!=='function')return;window[name]=function(){if(!has()&&test.apply(this,arguments)){open(name);return}return f.apply(this,arguments)}};
@@ -5101,7 +5114,14 @@ body.ysopen .findsong,body.annon .findsong{display:none!important}
     storageBucket:"jdm-score-778b3.firebasestorage.app",messagingSenderId:"745176821355",appId:"1:745176821355:web:0bfd318d777173161d4b2e"};
   const V='12.6.0',U=n=>`https://www.gstatic.com/firebasejs/${V}/firebase-${n}.js`;
   const field=$('acctField');if(!field)return;
-  if(location.protocol==='file:'||(typeof IN_IOS_APP!=='undefined'&&IN_IOS_APP)){field.remove();return}// 아이폰 앱은 Apple 로그인을 붙인 뒤에
+  // 아이폰 앱: 1.1부터 Apple·구글 로그인을 앱이 대신 해 줘요 (웹뷰 안에서는 구글 팝업이 막혀요). 1.0 앱에서는 숨겨요.
+  const iosAuth=typeof IN_IOS_APP!=='undefined'&&IN_IOS_APP&&!!(window.JDM_NATIVE&&JDM_NATIVE.auth&&typeof window.jdmCall==='function');
+  if(location.protocol==='file:'||(typeof IN_IOS_APP!=='undefined'&&IN_IOS_APP&&!iosAuth)){field.remove();return}
+  if(iosAuth){const b=$('acctIn');if(b)b.textContent='Apple 또는 구글로 계속하기'}
+  // 앱이 받아 온 토큰으로 Firebase에 로그인해요
+  async function nativeCred(){const r=await jdmCall('signin');if(!r||!r.idToken)return null;
+    const c=r.p==='apple'?new F.OAuthProvider('apple.com').credential({idToken:r.idToken,rawNonce:r.nonce}):F.GoogleAuthProvider.credential(r.idToken);
+    return {c,code:r.code||null,p:r.p}}
   let F=null,auth=null,db=null,user=null,remote=new Map(),busy=false;
   const KV=/^(sync|ann)\./;
   const hash=s=>{let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}
@@ -5181,7 +5201,9 @@ body.ysopen .findsong,body.annon .findsong{display:none!important}
     try{await put0(e);remote.delete(d.id);if(d.ann&&S.measures.length)set0('ann.'+(S.name||'')+':'+S.measures.length,d.ann);
       toast(`'${d.title||d.scoreName}' — 아이디에 저장된 박자·메모를 붙여요.`,2600);await libOpen(e.id)}catch(x){console.warn(x)}},50);return r}}
   /* --- 버튼 --- */
-  async function signIn(){if(busy)return;busy=true;try{if(!F)await start();const p=new F.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
+  async function signIn(){if(busy)return;busy=true;try{if(!F)await start();
+    if(iosAuth){const n=await nativeCred();if(n){await F.signInWithCredential(auth,n.c);if(n.p==='apple'&&n.code)store.set('appleCode',n.code)}return}
+    const p=new F.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
     await F.signInWithPopup(auth,p)}catch(e){console.warn(e);const c=String(e&&e.code);
       if(/popup-blocked/.test(c))toast("팝업이 막혔어요. '구글로 계속하기'를 한 번 더 눌러 주세요.",3500);
       else if(!/cancel|closed/.test(c))toast('로그인하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.',3500)}finally{busy=false}}
@@ -5192,7 +5214,11 @@ body.ysopen .findsong,body.annon .findsong{display:none!important}
   async function delAccount(){const b=$('acctDel');if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='정말 삭제? (한 번 더 누르기)';setTimeout(()=>{b.dataset.sure='';b.textContent='계정 삭제'},4000);return}
     b.dataset.sure='';b.textContent='계정 삭제';if(busy)return;busy=true;$('busy').textContent='계정 지우는 중…';$('busy').hidden=false;
     try{await load();pend.clear();await wipe();
-      try{await user.delete()}catch(e){if(e&&e.code==='auth/requires-recent-login'){await F.reauthenticateWithPopup(user,new F.GoogleAuthProvider());await user.delete()}else throw e}
+      const isApple=(user.providerData||[]).some(x=>x&&x.providerId==='apple.com');
+      // Apple 로그인으로 만든 계정은 지울 때 Apple 쪽 연결도 끊어요 (애플 규칙)
+      const appleRevoke=async code=>{if(isApple&&code&&F.revokeAccessToken){try{await F.revokeAccessToken(auth,code)}catch(x){console.warn(x)}}};
+      try{if(isApple&&iosAuth){const n=await nativeCred();if(n){await F.reauthenticateWithCredential(user,n.c);await appleRevoke(n.code)}}await user.delete()}
+      catch(e){if(e&&e.code==='auth/requires-recent-login'){if(iosAuth){const n=await nativeCred();await F.reauthenticateWithCredential(user,n.c);await appleRevoke(n.code)}else await F.reauthenticateWithPopup(user,new F.GoogleAuthProvider());await user.delete()}else throw e}
       store.set('cloud.on',0);store.set('cloudT',{});remote=new Map();toast('계정과 아이디에 저장한 내용을 모두 지웠어요. 이 기기의 곡은 그대로 있어요.',4500)}
     catch(e){console.warn(e);toast('계정을 지우지 못했어요. 다시 로그인한 뒤 한 번 더 해 주세요.',4500)}finally{busy=false;$('busy').hidden=true}}
   $('acctIn').onclick=signIn;$('acctOut').onclick=signOut;$('acctDel').onclick=delAccount;ui();
