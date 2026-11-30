@@ -4462,7 +4462,7 @@ window.addEventListener('load',()=>setTimeout(()=>{try{const lo=document.getElem
   <p class="lic-k">JDM Pro</p>
   <h2 id="proH">이 기능은 Pro에서 쓸 수 있어요</h2>
   <p class="pro-state" id="proState" hidden></p>
-  <ul class="pro-list"><li>곡 저장 무제한 (무료는 3곡)</li><li>구간 반복</li><li>속도 조절</li><li>학생에게 보내기</li></ul>
+  <ul class="pro-list"><li>곡 저장 무제한 (무료는 3곡)</li><li>구간 반복</li><li>학생에게 보내기</li></ul>
   <p class="pro-price">4,900원 <small>한 번 결제로 계속</small></p>
   <a class="lic-go" id="proBuy" href="#" target="_blank" rel="noopener" style="display:block;text-decoration:none;line-height:52px">구매하기</a>
   <details class="pro-code" id="proCodeBox"><summary>코드가 있어요</summary>
@@ -4472,7 +4472,7 @@ window.addEventListener('load',()=>setTimeout(()=>{try{const lo=document.getElem
 </div></div>
 <script>
 /* ===== JDM Pro (web/iPhone/PC browser). Free: open score, video/audio, sync, play, 3 saved songs.
-   Pro: unlimited saves, loop, speed, share. 7-day trial. Codes come from Polar (checked online) or are
+   Pro: unlimited saves, loop, share (speed is free). 7-day trial. Codes come from Polar (checked online) or are
    student promo codes (only their hashes are here). Off until PRO_CFG.on, and never inside the Play app. ===== */
 (function(){const $=id=>document.getElementById(id);
   const CFG=/*PRO_CFG*/{"on": false, "org": "", "buy": "", "promo": ["be288b06b3056e4197fd3e3e", "58bfd2eb2e7fc905ff8e13e6", "6564ccc0e49f823228597766", "b193d2d790bb577c13ff0395", "52e5d71a3d5821c97af6f279", "53182ca5c6cd45638c187d57", "2426c11f155fc4cff06ddec7", "b9bb4d490af6f939190bbaec", "9e7bd6896082d7662e018dc3", "1af52199522c4e6e5f530c98", "3931304af6865f37cad8d497", "826f5e282f43730e559952f5", "4f55a385820a91f024fbea1a", "8f7bf4b09ae3687114a19142", "e7ef734700b41f8f7f5274d2", "c809ef77952f35a127d43b15", "c215d7f3633531931918fda0", "e02c41064f7677db32ba9e88", "68f8d45b8d702ef3a334c7a4", "3f3a29ba4a64af7de4d3b4da", "eac71b6f03e535dee1c938e0", "4eb4d494b79eeb9a064d97b0", "bda0b6fc3b73280dd54f058f", "01dc318a60ff00e632798ea7", "ee50e0025eb1cbc3a58835da", "2ad86ed19c447bc66a86a260", "06f633888fda0593a1df0d72", "5357646c47ebc50614b84125", "f7ed6242bc87896b96621d3d", "64f53ba768346ea0c8a92092", "a805c1a22cba20066f3b5fda", "024a74913baf17067143c97c", "8fe8abe697c881ff0b1ba921", "aa322d4605932e7b3322e532", "285e8b65748c8d9d27eaa8b5", "ef9b6ef4895633eb6401fa15", "cb9cac4bf88b36ef53e87189", "8c44741771b4c09642e7444e", "045a614ac3fa3201dd0e9a92", "66190bc2002aea51d9a7eb18", "1866f0e2f03349db9057b0f0", "65c86c4da3c1ca7948b1ed1d", "ef0a5519b577afa072ba31a0", "567760dbe4c973868f0d7746", "6fc8c8d9680249cc68316039", "43b19917a30661e168c4c649", "d130fddbf44937a0c8aa8255", "9a3fc3d8ec14dec77fa6cc16", "2cda5db7cc10543102c942a4", "7a9f33eb7d52111499c6f824"]}/*END*/;
@@ -4525,8 +4525,6 @@ window.addEventListener('load',()=>setTimeout(()=>{try{const lo=document.getElem
   const libSave0=window.libSave;window.libSave=async function(q){if(!has()&&!S.libId){let n=0;try{n=(await LDB.all()).filter(e=>!e.tmp&&!e.rec).length}catch(e){}if(n>=FREE_SONGS){open('libSave');toast('무료로는 '+FREE_SONGS+'곡까지 저장할 수 있어요.',3000);return null}}return libSave0.apply(this,arguments)};
   wrap('setLoopEdge',()=>true);wrap('shareSync',()=>true);
   const lb=$('loopBtn');if(lb){const f=lb.onclick;lb.onclick=function(e){if(!has()&&!(P.loop.on||P.loopPick)){open('loop');return}return f&&f.call(this,e)}}
-  const sp=$('speed');if(sp){const f=sp.oninput;sp.oninput=function(e){if(!has()&&+e.target.value!==100){setSpeed(100);open('speed');return}return f&&f.call(this,e)}}
-  const ss0=window.setSpeed;window.setSpeed=function(v){if(!has()&&+v!==100)v=100;return ss0.call(this,v)};
 })();
 </script>
 <script>
