@@ -1566,8 +1566,9 @@ if(document.readyState==="complete")ready();else window.addEventListener("load",
 </footer>
 
 
-<script src="vendor/pdf.min.js"></script>
-<script>pdfjsLib.GlobalWorkerOptions.workerSrc="vendor/pdf.worker.min.js";</script>
+<script>/* PDF 읽는 부품(pdf.js 6.5.438, 2026). 예전 3.11 버전에는 조작된 PDF로 코드가 실행되는 구멍(CVE-2024-4367)이 있었어요. */
+window.pdfjsReady=new Promise(res=>{window.__pdfjsRes=res});</script>
+<script type="module">import * as L from './vendor/pdfjs/pdf.min.mjs';L.GlobalWorkerOptions.workerSrc='vendor/pdfjs/pdf.worker.min.mjs';window.pdfjsLib=L;window.__pdfjsRes(L);</script>
 <script src="vendor/opensheetmusicdisplay.min.js"></script>
 <script src="analyze.js"></script>
 <script src="tempo.js"></script>
@@ -1632,7 +1633,8 @@ async function fileHash(buf){try{const h=await crypto.subtle.digest('SHA-256',bu
 async function addPdfFiles(files){
   for(const f of files){
     const buf=await f.arrayBuffer(),hash=await fileHash(buf.slice(0));
-    const doc=await pdfjsLib.getDocument({data:buf}).promise;
+    const pdfjsLib=await window.pdfjsReady;
+    const doc=await pdfjsLib.getDocument({data:buf,isEvalSupported:false,enableXfa:false}).promise;
     const di=LIB.docs.push({doc,hash,name:f.name.replace(/\.[^.]+$/,'')})-1;
     for(let p=1;p<=doc.numPages;p++)LIB.pages.push({di,num:p,thumb:null,start:p===1,title:''});
   }
@@ -1642,7 +1644,7 @@ async function renderPage(entry,width){
   const vp0=page.getViewport({scale:1});const vp=page.getViewport({scale:Math.min(4,width/vp0.width)});
   const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
   const ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
-  await page.render({canvasContext:ctx,viewport:vp}).promise;c._scale=vp.scale;return c;
+  await page.render({canvas:ctx.canvas,canvasContext:ctx,viewport:vp}).promise;c._scale=vp.scale;return c;
 }
 /* a song's first page has a title block: its first staff starts well below the top */
 function looksLikeSongStart(c){ // c: whitened, deskewed page
