@@ -14,6 +14,16 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandler, WKNa
     private let light = UIImpactFeedbackGenerator(style: .light)
     private let strong = UIImpactFeedbackGenerator(style: .rigid)
     private let offline = UILabel()
+    private lazy var signIn = SignIn(host: self)
+    /// Tells the page, before it loads, what this app can do, and gives it `jdmCall(op, args) → Promise`.
+    static let shim = """
+    window.JDM_NATIVE={v:'1.1',store:true,auth:true};
+    (function(){var n=0,W={};
+      window.jdmCall=function(op,a){return new Promise(function(res,rej){var id=++n;W[id]={res:res,rej:rej};
+        try{webkit.messageHandlers.jdm.postMessage({t:'call',id:id,op:op,a:a||{}})}catch(e){delete W[id];rej(e)}})};
+      window.jdmReply=function(id,ok,v){var w=W[id];if(!w)return;delete W[id];ok?w.res(v):w.rej(new Error(v||'failed'))};
+    })();
+    """
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -22,8 +32,9 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandler, WKNa
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
-        cfg.applicationNameForUserAgent = "JDMiOS/1.0 Mobile/15E148 Safari/604.1"
+        cfg.applicationNameForUserAgent = "JDMiOS/1.1 Mobile/15E148 Safari/604.1"
         cfg.userContentController.add(self, name: "jdm")
+        cfg.userContentController.addUserScript(WKUserScript(source: Self.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
         web = WKWebView(frame: .zero, configuration: cfg)
         web.isOpaque = false
@@ -72,12 +83,54 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandler, WKNa
         switch t {
         case "awake": UIApplication.shared.isIdleTimerDisabled = (m["on"] as? Bool) ?? false
         case "tick": ((m["k"] as? String) == "strong" ? strong : light).impactOccurred()
+        case "call":
+            guard let id = m["id"] as? Int, let op = m["op"] as? String else { return }
+            call(id: id, op: op)
         case "ready":
             ready = true
             let p = pending; pending = []
             p.forEach(send)
         default: break
         }
+    }
+
+    // MARK: Pro (Apple) and sign-in, asked for by the page
+    private func call(id: Int, op: String) {
+        switch op {
+        case "status":  Task { reply(id, await ProStore.status()) }
+        case "restore": Task { reply(id, await ProStore.restore()) }
+        case "buy":
+            Task {
+                do { let t = try await ProStore.buy(ProStore.proID); reply(id, t == nil ? nil : ["pro": true]) }
+                catch { fail(id, "\(error)") }
+            }
+        case "trial":
+            Task {
+                do {
+                    let t = try await ProStore.buy(ProStore.trialID)
+                    reply(id, t.map { ["t0": $0.purchaseDate.timeIntervalSince1970 * 1000] })
+                } catch { fail(id, "\(error)") }
+            }
+        case "signin":
+            signIn.start(from: view) { [weak self] r in
+                Task { @MainActor in
+                    switch r {
+                    case .success(let d): self?.reply(id, d)
+                    case .failure(let e): if case SignIn.Failure.cancelled = e { self?.reply(id, nil) } else { self?.fail(id, "\(e)") }
+                    }
+                }
+            }
+        default: fail(id, "unknown")
+        }
+    }
+    @MainActor private func reply(_ id: Int, _ v: Any?) {
+        var json = "null"
+        if let v, JSONSerialization.isValidJSONObject(v), let d = try? JSONSerialization.data(withJSONObject: v) { json = String(data: d, encoding: .utf8) ?? "null" }
+        web.evaluateJavaScript("window.jdmReply&&jdmReply(\(id),true,\(json))")
+    }
+    @MainActor private func fail(_ id: Int, _ msg: String) {
+        let m = msg.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "'", with: "").prefix(200)
+        web.evaluateJavaScript("window.jdmReply&&jdmReply(\(id),false,'\(m)')")
     }
 
     // MARK: navigation: the player stays inside; other sites open in Safari
