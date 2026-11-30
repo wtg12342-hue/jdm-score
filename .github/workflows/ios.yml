@@ -82,11 +82,11 @@ jobs:
       - name: archive (signed for the App Store)
         run: |
           cd .github/ios && set -o pipefail
+          # 개발용 자동 서명은 테스트 기기가 있어야 해서, 아카이브는 임시(ad-hoc) 서명으로 권한(entitlements)만 담고
+          # 내보낼 때 API 키로 앱스토어용 인증서·프로파일을 만들어 다시 서명해요.
           if ! xcodebuild -project JDM.xcodeproj -scheme JDM -configuration Release \
             -destination 'generic/platform=iOS' -archivePath /tmp/JDM.xcarchive \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Distribution" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO PROVISIONING_PROFILE_SPECIFIER="" \
             archive > /tmp/archive.log 2>&1; then
             grep -E "error|warning: .*(profile|sign|entitle)" /tmp/archive.log | head -40; tail -n 30 /tmp/archive.log; exit 1
           fi
