@@ -9,7 +9,7 @@ import CryptoKit
 final class SignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding,
                     ASWebAuthenticationPresentationContextProviding {
     /// iOS OAuth client of the Firebase project (Firebase console → project settings → iOS app → CLIENT_ID). Not a secret.
-    static let googleClientID = "__GOOGLE_IOS_CLIENT_ID__"
+    static let googleClientID = "745176821355-0qlje5m5kru95s4ucd1tcn2ake4a7jpn.apps.googleusercontent.com"
 
     enum Failure: Error { case cancelled, failed(String) }
 
