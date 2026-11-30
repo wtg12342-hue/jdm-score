@@ -33,7 +33,7 @@ def call(m, url, body=None, params=None, ok=(200, 201, 204), soft=False):
 ITEMS = [
     dict(pid="kr.jdmstudio.scoreplayer.pro", ref="JDM Pro (lifetime)", krw=4900, family=True,
          loc={"ko": ("JDM Pro", "구간 반복, 곡 무제한 저장, 학생에게 보내기를 계속 써요."),
-              "en-US": ("JDM Pro", "Loop practice, unlimited saved songs and sharing, for good.")},
+              "en-US": ("JDM Pro", "Loop practice, unlimited songs and sharing, for good.")},
          note="One-time purchase that unlocks Pro: loop a section, save unlimited songs (free: 3), and send a synced score to a student. "
               "To see it: open the sample score (\"예시 악보로 둘러보기\") and tap the loop button; the Pro sheet shows Buy and Restore."),
     dict(pid="kr.jdmstudio.scoreplayer.trial7", ref="7-day free trial", krw=0, family=False,
