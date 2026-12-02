@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 내 계정: 박자·메모·곡 정보 (본인만)
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // 악보째 보내기: 링크를 가진 학생은 읽기만, 보낸 선생님만 만들고 거둬들이기
+    match /shares/{id} {
+      allow get: if resource.data.revoked == false
+                 || (request.auth != null && resource.data.owner == request.auth.uid);
+      allow list: if request.auth != null && resource.data.owner == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.owner == request.auth.uid;
+      allow update, delete: if request.auth != null && resource.data.owner == request.auth.uid;
+      match /c/{i} {
+        allow get: if get(/databases/$(database)/documents/shares/$(id)).data.revoked == false
+                   || (request.auth != null && get(/databases/$(database)/documents/shares/$(id)).data.owner == request.auth.uid);
+        allow list, create, delete: if request.auth != null
+                   && get(/databases/$(database)/documents/shares/$(id)).data.owner == request.auth.uid;
+      }
+    }
+  }
+}
