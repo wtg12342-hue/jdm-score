@@ -1,0 +1,11 @@
+name = "jdm-pro"
+main = "payapp-worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+FIREBASE_PROJECT = "jdm-score-778b3"
+PRICE = "2900"
+ALLOW_ORIGIN = "https://wtg12342-hue.github.io"
+
+# 비밀값은 여기 쓰지 말고 `wrangler secret put 이름` 으로 넣어요:
+# PAYAPP_USERID, PAYAPP_LINKKEY, PAYAPP_LINKVAL, PAYAPP_REQUESTKEY, GCP_SA_EMAIL, GCP_SA_KEY

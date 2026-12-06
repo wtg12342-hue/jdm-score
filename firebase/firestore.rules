@@ -2,8 +2,16 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // 내 계정: 박자·메모·곡 정보 (본인만)
-    match /users/{uid}/{document=**} {
+    match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /users/{uid}/{coll}/{rest=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid && coll != 'billing';
+    }
+    // 웹 구독 상태: 본인은 읽기만. 쓰기는 결제 서버(서비스 계정)만 해요
+    match /users/{uid}/billing/{doc} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
     }
     // 악보째 보내기: 링크를 가진 학생은 읽기만, 보낸 선생님만 만들고 거둬들이기
     match /shares/{id} {
