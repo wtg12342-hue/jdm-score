@@ -31,7 +31,10 @@ functions.http('app', async (req, res) => {
 const fail = (code, msg) => Object.assign(new Error(msg), { code });
 
 async function feedback(f) {
-  if (f.userid !== E('PAYAPP_USERID') || f.linkkey !== E('PAYAPP_LINKKEY') || f.linkval !== E('PAYAPP_LINKVAL')) throw fail(403, 'bad link values');
+  const V = k => String(f[k] || '').trim();
+  const bad = [['userid', 'PAYAPP_USERID'], ['linkkey', 'PAYAPP_LINKKEY'], ['linkval', 'PAYAPP_LINKVAL']]
+    .filter(([a, b]) => V(a) !== E(b) && V(a).replace(/ /g, '+') !== E(b));
+  if (bad.length) { console.error('link mismatch', bad.map(([a, b]) => `${a}: got ${V(a).length} want ${E(b).length} swap=${V(a) === E(bad.length > 1 ? (b === 'PAYAPP_LINKKEY' ? 'PAYAPP_LINKVAL' : 'PAYAPP_LINKKEY') : b)}`).join(' | '), 'state', f.pay_state); throw fail(403, 'bad link values'); }
   if (f.hash && f.responsedate && sha256(f.userid + f.responsedate + E('PAYAPP_REQUESTKEY')).toLowerCase() !== String(f.hash).toLowerCase()) throw fail(403, 'bad hash');
   const uid = String(f.var1 || '');
   if (!UID_RE.test(uid)) throw fail(400, 'bad uid');
