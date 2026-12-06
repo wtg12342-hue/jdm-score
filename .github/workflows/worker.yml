@@ -1,0 +1,53 @@
+name: pro-server
+# 웹 Pro 구독 서버(Cloudflare Worker)를 올리고, Firestore 보안 규칙을 반영해요.
+# 비밀값은 모두 GitHub Secrets 에서만 읽어요 (저장소에는 없음).
+on:
+  workflow_dispatch:
+    inputs:
+      rules:
+        description: 'Firestore 보안 규칙도 같이 올리기'
+        type: boolean
+        default: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Worker 올리기
+        working-directory: server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx -y wrangler@4 deploy
+      - name: Worker 비밀값 넣기
+        working-directory: server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAYAPP_USERID: ${{ secrets.PAYAPP_USERID }}
+          PAYAPP_LINKKEY: ${{ secrets.PAYAPP_LINKKEY }}
+          PAYAPP_LINKVAL: ${{ secrets.PAYAPP_LINKVAL }}
+          PAYAPP_REQUESTKEY: ${{ secrets.PAYAPP_REQUESTKEY }}
+          GCP_SA_JSON: ${{ secrets.GCP_SA_JSON }}
+        run: |
+          set -e
+          put(){ printf '%s' "$2" | npx -y wrangler@4 secret put "$1" >/dev/null && echo "set $1"; }
+          put PAYAPP_USERID "$PAYAPP_USERID"
+          put PAYAPP_LINKKEY "$PAYAPP_LINKKEY"
+          put PAYAPP_LINKVAL "$PAYAPP_LINKVAL"
+          put PAYAPP_REQUESTKEY "$PAYAPP_REQUESTKEY"
+          put GCP_SA_EMAIL "$(printf '%s' "$GCP_SA_JSON" | jq -r .client_email)"
+          put GCP_SA_KEY "$(printf '%s' "$GCP_SA_JSON" | jq -r .private_key)"
+      - name: Firestore 보안 규칙 올리기
+        if: ${{ inputs.rules }}
+        env:
+          GCP_SA_JSON: ${{ secrets.GCP_SA_JSON }}
+        run: |
+          set -e
+          printf '%s' "$GCP_SA_JSON" > "$RUNNER_TEMP/sa.json"
+          printf '{"firestore":{"rules":"firebase/firestore.rules"}}' > firebase.json
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" npx -y firebase-tools@13 deploy --only firestore:rules --project jdm-score-778b3 --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json" firebase.json
