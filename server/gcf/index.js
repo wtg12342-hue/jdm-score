@@ -32,10 +32,14 @@ const fail = (code, msg) => Object.assign(new Error(msg), { code });
 
 async function feedback(f) {
   const V = k => String(f[k] || '').trim();
-  const bad = [['userid', 'PAYAPP_USERID'], ['linkkey', 'PAYAPP_LINKKEY'], ['linkval', 'PAYAPP_LINKVAL']]
-    .filter(([a, b]) => V(a) !== E(b) && V(a).replace(/ /g, '+') !== E(b));
-  if (bad.length) { console.error('link mismatch', bad.map(([a, b]) => `${a}: got ${V(a).length} want ${E(b).length} swap=${V(a) === E(bad.length > 1 ? (b === 'PAYAPP_LINKKEY' ? 'PAYAPP_LINKVAL' : 'PAYAPP_LINKKEY') : b)}`).join(' | '), 'state', f.pay_state); throw fail(403, 'bad link values'); }
-  if (f.hash && f.responsedate && sha256(f.userid + f.responsedate + E('PAYAPP_REQUESTKEY')).toLowerCase() !== String(f.hash).toLowerCase()) throw fail(403, 'bad hash');
+  console.log('payapp notice', 'state', f.pay_state, 'fields', Object.keys(f).sort().join(','));
+  if (V('userid') !== E('PAYAPP_USERID')) throw fail(403, 'bad userid');
+  const linkOk = V('linkkey') === E('PAYAPP_LINKKEY') && V('linkval') === E('PAYAPP_LINKVAL');
+  const hashOk = !!(f.hash && f.responsedate) && sha256(f.userid + f.responsedate + E('PAYAPP_REQUESTKEY')).toLowerCase() === String(f.hash).toLowerCase();
+  if (f.hash && f.responsedate && !hashOk) throw fail(403, 'bad hash');
+  if ((V('linkkey') || V('linkval')) && !linkOk) throw fail(403, 'bad link values');
+  if (Number(f.pay_state) === 1 && !linkOk && !hashOk) return 'SUCCESS';   // 결제 요청 생성 알림: 아무것도 쓰지 않음
+  if (!linkOk && !hashOk) throw fail(403, 'no proof');
   const uid = String(f.var1 || '');
   if (!UID_RE.test(uid)) throw fail(400, 'bad uid');
   const st = Number(f.pay_state), price = Number(f.price || f.goodprice || 0);
