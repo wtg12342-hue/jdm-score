@@ -1,0 +1,73 @@
+/* JDM Pro 웹 구독 서버 (Google Cloud Functions, 같은 Firebase 프로젝트 안. 키 파일 없이 프로젝트 권한으로 Firestore에 써요)
+   POST /payapp : 페이앱 결제 결과 통보(feedbackurl)  →  users/{uid}/billing/pro 에 "언제까지 Pro"
+   POST /cancel : 앱의 '구독 해지' (로그인 토큰으로 본인 확인 후 페이앱 정기결제 해지)
+   비밀값(Secret Manager): PAYAPP_USERID, PAYAPP_LINKKEY, PAYAPP_LINKVAL, PAYAPP_REQUESTKEY   */
+const functions = require('@google-cloud/functions-framework');
+const admin = require('firebase-admin');
+const crypto = require('crypto');
+admin.initializeApp();
+const db = admin.firestore();
+const PRICE = Number(process.env.PRICE || 2900);
+const ORIGIN = process.env.ALLOW_ORIGIN || 'https://wtg12342-hue.github.io';
+const DAY = 864e5, UID_RE = /^[A-Za-z0-9_-]{6,128}$/;
+const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
+const E = k => String(process.env[k] || '').trim();
+
+functions.http('app', async (req, res) => {
+  res.set('Access-Control-Allow-Origin', ORIGIN);
+  res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  try {
+    if (req.path === '/payapp' && req.method === 'POST') return res.status(200).send(await feedback(req.body || {}));
+    if (req.path === '/cancel' && req.method === 'POST') return res.json(await cancel(req));
+    return res.send('JDM Pro server OK');
+  } catch (e) {
+    console.error(e);
+    if (req.path === '/payapp') return res.status(e.code || 500).send('FAIL');
+    return res.status(500).json({ ok: false, error: String(e.message || e) });
+  }
+});
+
+const fail = (code, msg) => Object.assign(new Error(msg), { code });
+
+async function feedback(f) {
+  if (f.userid !== E('PAYAPP_USERID') || f.linkkey !== E('PAYAPP_LINKKEY') || f.linkval !== E('PAYAPP_LINKVAL')) throw fail(403, 'bad link values');
+  if (f.hash && f.responsedate && sha256(f.userid + f.responsedate + E('PAYAPP_REQUESTKEY')).toLowerCase() !== String(f.hash).toLowerCase()) throw fail(403, 'bad hash');
+  const uid = String(f.var1 || '');
+  if (!UID_RE.test(uid)) throw fail(400, 'bad uid');
+  const st = Number(f.pay_state), price = Number(f.price || f.goodprice || 0);
+  const ref = db.doc(`users/${uid}/billing/pro`);
+  if (st === 1) return 'SUCCESS';                       // 결제 요청 생성
+  if (st === 4) {                                        // 결제 완료 (첫 결제·매달 결제)
+    if (price !== PRICE) throw fail(400, 'bad price ' + price);
+    await db.runTransaction(async t => {
+      const cur = (await t.get(ref)).data() || null;
+      if (cur && (cur.mul || []).includes(String(f.mul_no))) return;     // 같은 통보 또 옴
+      const until = Math.max((cur && cur.until) || 0, Date.now() + 33 * DAY);  // 한 달 + 이틀 여유
+      t.set(ref, { active: true, until, rebill_no: String(f.rebill_no || (cur && cur.rebill_no) || ''), mul: [String(f.mul_no), ...((cur && cur.mul) || [])].slice(0, 24),
+        price, canceled: !!(cur && cur.canceled && String(f.rebill_no) === cur.rebill_no), updated: Date.now() });
+    });
+    return 'SUCCESS';
+  }
+  if ([9, 64, 70, 71].includes(st)) {                    // 승인 취소·환불
+    const cur = (await ref.get()).data();
+    if (cur && (cur.mul || [])[0] === String(f.mul_no)) await ref.set({ ...cur, active: false, until: Date.now(), updated: Date.now() });
+  }
+  return 'SUCCESS';
+}
+
+async function cancel(req) {
+  const tok = String(req.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  let uid; try { uid = (await admin.auth().verifyIdToken(tok)).uid } catch (e) { return { ok: false, error: 'login-required' } }
+  const ref = db.doc(`users/${uid}/billing/pro`), cur = (await ref.get()).data();
+  if (!cur || !cur.rebill_no) return { ok: false, error: 'no-subscription' };
+  if (cur.canceled) return { ok: true, already: true, until: cur.until };
+  const d = new Date(Date.now() + 9 * 3600e3), p = n => String(n).padStart(2, '0');
+  const requestdate = d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + p(d.getUTCHours()) + p(d.getUTCMinutes()) + p(d.getUTCSeconds());
+  const body = new URLSearchParams({ cmd: 'rebillCancel', userid: E('PAYAPP_USERID'), rebill_no: cur.rebill_no, linkkey: E('PAYAPP_LINKKEY'), requestdate,
+    hash: sha256(E('PAYAPP_USERID') + requestdate + E('PAYAPP_REQUESTKEY')) });
+  const r = Object.fromEntries(new URLSearchParams(await (await fetch('https://api.payapp.kr/oapi/apiLoad.html', { method: 'POST', body })).text()));
+  if (r.state !== '1') return { ok: false, error: r.errorMessage || 'payapp' };
+  await ref.update({ canceled: true, updated: Date.now() });
+  return { ok: true, until: cur.until };
+}
