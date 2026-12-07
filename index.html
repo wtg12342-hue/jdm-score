@@ -1554,7 +1554,6 @@ if(document.readyState==="complete")ready();else window.addEventListener("load",
       <button data-shift="-bar">1마디</button><button data-shift="-beat">1박</button><button data-shift="-0.02">0.02초</button>
       <button data-shift="0.02">0.02초</button><button data-shift="beat">1박</button><button data-shift="bar">1마디</button>
     </div>
-    <button class="sp-adv" id="spAdv" onclick="const p=document.getElementById('syncPop');p.classList.toggle('adv');this.textContent=p.classList.contains('adv')?'간단히 보기':'더 세밀하게 (1마디 · 0.02초)'">더 세밀하게 (1마디 · 0.02초)</button>
     <div class="sp-actions">
       <button class="btn play" id="spFix">드럼 들어오는 곳 다시 찍기</button>
       <button class="btn" id="spHere"><svg class="i" style="width:15px;height:15px"><use href="#i-target"/></svg>지금 여기 (마디 누르기)</button>
@@ -4553,7 +4552,7 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
 <script>
 /* ===== app behaviour (installed on a phone / from the store) ===== */
 (function(){const $=id=>document.getElementById(id);
-  const APP_VER='3.24';{const v=$('appVer');if(v)v.textContent='v'+APP_VER}
+  const APP_VER='3.25';{const v=$('appVer');if(v)v.textContent='v'+APP_VER}
   // ---- Android back button: closes what is open (menu, settings, search...) instead of leaving the app
   const OV=[['guideSl',()=>$('gsX').click()],['moreSheet',()=>$('msClose').click()],['ytSearch',()=>closeSearch()],['syncPop',()=>$('spClose').click()],['tapFix',()=>$('tfCancel').click()],
     ['metroPop',()=>{$('metroPop').hidden=true}],['proOv',()=>{$('proOv').hidden=true}],
@@ -5113,8 +5112,7 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
     w.appendChild(col('l','◀ 커서 왼쪽으로','커서가 노래보다 빠를 때',[['◀ 0.02초','0.02'],['◀ 1박','beat'],['◀ 1마디','bar']]));
     w.appendChild(col('r','커서 오른쪽으로 ▶','커서가 노래보다 늦을 때',[['0.02초 ▶','-0.02'],['1박 ▶','-beat'],['1마디 ▶','-bar']]));return w}
   {const pop=$('syncPop'),gs=pop&&pop.querySelector('.sp-gs');if(gs){const gr=[...gs.querySelectorAll('.sp-g')];gr.slice(0,2).forEach(g=>g.classList.add('mvold'));
-    const mv=cols(k=>{const b=pop.querySelector('.sp-grid [data-shift="'+k+'"]');b&&b.click()});gs.insertBefore(mv,gs.firstChild);
-    const adv=$('spAdv');if(adv)mv.after(adv)}}
+    const mv=cols(k=>{const b=pop.querySelector('.sp-grid [data-shift="'+k+'"]');b&&b.click()});gs.insertBefore(mv,gs.firstChild);}}
   {const box=document.querySelector('#syncAsk .sa-btns');if(box){const gr=[...box.querySelectorAll('.sa-grp')];gr.slice(0,2).forEach(g=>g.classList.add('mvold'));
     const w=cols(k=>{if(k==='0.02'||k==='-0.02'){if(typeof shiftSync==='function')shiftSync(k==='0.02'?0.02:-0.02);return}const b=box.querySelector('[data-shift="'+k+'"]');b&&b.click()},'sa');
     // the panel only has beat/bar: drop the 0.02s row there
@@ -5415,15 +5413,6 @@ body.ysopen .findsong,body.annon .findsong{display:none!important}
 .nstep .ns-x{position:absolute;top:8px;right:8px;width:34px;height:34px;border:0;background:none;color:#8f8676;font-size:18px;cursor:pointer}
 body.nstepon .findsong{display:none!important}
 body.ysopen .nstep,body.annon .nstep,body.pinning .nstep{display:none!important}
-/* 맞추기 창: 폰에서는 1박 버튼 두 개만 크게, 나머지는 '더 세밀하게'를 눌러야 보여요 */
-@media (max-width:900px){
-  #syncPop:not(.adv) .mv2 .mvc>div>button:not(:nth-child(2)){display:none}
-  #syncPop:not(.adv) .mv2 .mvc>div{grid-template-columns:1fr!important}
-  #syncPop:not(.adv) .mv2 .mvc>div>button{height:54px!important;font-size:17px}
-  #syncPop:not(.adv) .sp-note{display:none}
-}
-.sp-adv{display:block;margin:10px auto 0;background:none;border:0;color:var(--muted);font:600 12.5px var(--f-ui);text-decoration:underline;cursor:pointer}
-@media (min-width:901px){.sp-adv{display:none}}
 </style>
 <div class="nstep" id="nStep" hidden role="dialog" aria-live="polite"><button class="ns-x" id="nsX" aria-label="닫기">✕</button>
   <div class="ns-steps"><span id="ns1"><b>1</b>악보</span><i></i><span id="ns2"><b>2</b>노래</span><i></i><span id="ns3"><b>3</b>맞추기</span></div>
