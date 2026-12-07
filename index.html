@@ -761,7 +761,7 @@ body .chipbtn{height:30px;border-radius:99px;border:1px solid var(--line);backgr
 body .stand{background:radial-gradient(120% 80% at 50% 0%,#0d0c0a,var(--desk) 60%)}
 body .col{border-radius:3px;background:var(--paper);box-shadow:0 0 0 1px rgba(216,182,122,.12),0 40px 90px rgba(0,0,0,.75),0 8px 20px rgba(0,0,0,.5)}
 body .col canvas{filter:none}
-body .strip{border-radius:3px;background:var(--paper)}
+body .strip{border-radius:0;background:var(--paper)}
 body .col .badge{background:var(--gold);color:#1a1307;font-weight:700}
 body .hl{background:linear-gradient(90deg,rgba(216,182,122,0),rgba(216,182,122,.1) 5%,rgba(216,182,122,.1) 95%,rgba(216,182,122,0))}
 body .mhl{background:linear-gradient(180deg,rgba(226,190,128,.30),rgba(216,182,122,.18));box-shadow:inset 0 0 0 1px rgba(184,145,90,.55);border-radius:3px}
@@ -1667,8 +1667,9 @@ const PCACHE_VER=(()=>{let h=2166136261;const src=Object.values(ScoreScan).map(S
 const PC={db:null,open(){if(this.db)return Promise.resolve(this.db);return new Promise((res,rej)=>{let r;try{r=indexedDB.open('jdm-pagecache',1)}catch(e){rej(e);return}
     r.onupgradeneeded=()=>{r.result.createObjectStore('pages',{keyPath:'key'})};r.onsuccess=()=>{this.db=r.result;res(r.result)};r.onerror=()=>rej(r.error)})},
   async req(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('pages',mode),q=fn(t.objectStore('pages'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})},
-  get(k){return this.req('readonly',st=>st.get(k)).catch(()=>null)},
-  put(e){return this.req('readwrite',st=>st.put(e)).catch(()=>null)},
+  // 3.23: the page picture is kept as bytes (a Blob stored again from the database fails in the iPhone app)
+  async get(k){const h=await this.req('readonly',st=>st.get(k)).catch(()=>null);if(h&&h.buf){h.blob=new Blob([h.buf],{type:'image/png'});delete h.buf}return h},
+  async put(e){try{const o=Object.assign({},e);if(o.blob&&typeof o.blob.arrayBuffer==='function'){o.buf=await o.blob.arrayBuffer();delete o.blob}return await this.req('readwrite',st=>st.put(o))}catch(x){return null}},
   async prune(max){try{const all=await this.req('readonly',st=>st.getAllKeys());if(all.length<=max)return;
     const rows=await this.req('readonly',st=>st.getAll());rows.sort((a,b)=>(a.at||0)-(b.at||0));for(const r of rows.slice(0,rows.length-max))await this.req('readwrite',st=>st.delete(r.key))}catch(e){}}};
 async function fileHash(buf){try{const h=await crypto.subtle.digest('SHA-256',buf);return Array.from(new Uint8Array(h).slice(0,12),b=>b.toString(16).padStart(2,'0')).join('')}catch(e){return null}}
@@ -1771,8 +1772,9 @@ function pageLayout(c){
   const cutBetween=(a,b)=>{const mid=(a+b)/2;if(!img)return mid;
     // (this line's words, where the page's last line has its own: the cut goes under them, on the emptiest row before the next line's notes)
     if(lyr){const y0=Math.round(a+lyr.d),y1=Math.round(a+lyr.d+lyr.h);if(y1<b-sp*0.3&&cover(y0,y1)>=0.06){let by=-1,bv=1e9;const e=Math.min(Math.round(b-sp*0.3),Math.round(y1+sp*2.2));
-        for(let y=Math.round(y1-sp*0.15);y<=e;y++){const v=dark(y);if(v<bv){bv=v;by=y}if(v<=blankMax){let k=y;while(k+1<=e&&dark(k+1)<=blankMax)k++;by=(y+k)/2;break}}
-        if(by>=0)return by}}const ya=Math.round(a+sp*0.5),yb=Math.round(b-sp*0.5);let best=null,run=-1;
+        for(let y=Math.round(y1-sp*0.15);y<=e;y++){const v=dark(y);if(v<bv){bv=v;by=y}if(v<=blankMax){let k=y;while(k+1<=e&&dark(k+1)<=blankMax)k++;by=(y+k)/2;bv=-1;break}}
+        // 3.23: only on an empty row; the 'least ink' row there is often the next line's stems and beams (cut in two)
+        if(by>=0&&(bv<0||window.__lyrCutOld))return by}}const ya=Math.round(a+sp*0.5),yb=Math.round(b-sp*0.5);let best=null,run=-1;
     const gaps=[];
     for(let y=ya;y<=yb+1;y++){const bl=y<=yb&&dark(y)<=blankMax;if(bl&&run<0)run=y;
       if(!bl&&run>=0){const h=y-run,cy=(run+y-1)/2,sc=h-Math.abs(cy-mid)*0.25;if(h>=2){gaps.push([run,y-1]);if(!best||sc>best.sc)best={sc,cy}}run=-1}}
@@ -2358,7 +2360,8 @@ function layoutViews(){
   // 3.06 스크롤 보기도 +/−로 커져요: 줄째로 커지고 화면 폭까지만 (위아래 음표·기호가 잘리지 않아요)
   const sw=W<700?W-8:Math.min(W-16,Math.min(W-32,Math.max(560,H*1.5),1600)*(P.zoom||1));
   scale.strip=sw/maxW;scale.stripW=sw;scale.anchor=H*.42;
-  let y=24;built.strips.forEach((s,i)=>{s.top=y;const h=s.h*scale.strip;s.el.style.width=s.w*scale.strip+'px';s.el.style.height=h+'px';s.hpx=h;y+=h});
+  // 3.23: whole pixels, so no hairline shows between two strips (a stem across the cut looked broken)
+  let y=24;built.strips.forEach((s,i)=>{s.top=y;const h=Math.round(s.h*scale.strip);s.el.style.width=s.w*scale.strip+'px';s.el.style.height=h+'px';s.hpx=h;y+=h});
   const box=$('strips');_sw(box,'width',sw+'px');_sw(box,'marginLeft',(-sw/2)+'px');
   layoutSpread(W,H);
   lastSpreadKey='';render(true);
@@ -3839,8 +3842,15 @@ const LDB={db:null,
   open(){if(this.db)return Promise.resolve(this.db);return new Promise((res,rej)=>{let r;try{r=indexedDB.open('jdm-library',1)}catch(e){rej(e);return}
     r.onupgradeneeded=()=>{r.result.createObjectStore('songs',{keyPath:'id'})};r.onsuccess=()=>{this.db=r.result;res(r.result)};r.onerror=()=>rej(r.error)})},
   async req(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('songs',mode),q=fn(t.objectStore('songs'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})},
-  all(){return this.req('readonly',st=>st.getAll())},get(id){return this.req('readonly',st=>st.get(id))},
-  put(e){return this.req('readwrite',st=>st.put(e))},del(id){return this.req('readwrite',st=>st.delete(id))}};
+  // 3.23: files are kept as plain bytes (ArrayBuffer), not Blob/File objects. The iPhone app's web view (WKWebView) often
+  // refuses to store a Blob again once it came out of the database ('저장하지 못했어요'); bytes always store.
+  async pack(e){const one=async b=>(b&&typeof b.arrayBuffer==='function')?{__buf:await b.arrayBuffer(),type:b.type||''}:b;
+    const o=Object.assign({},e);if(e.files)o.files=await Promise.all(e.files.map(async f=>Object.assign({},f,{blob:await one(f.blob)})));
+    if(e.media&&e.media.blob)o.media=Object.assign({},e.media,{blob:await one(e.media.blob)});return o},
+  unpack(e){if(!e)return e;const one=b=>(b&&b.__buf)?new Blob([b.__buf],{type:b.type||''}):b;
+    if(e.files)e.files=e.files.map(f=>Object.assign({},f,{blob:one(f.blob)}));if(e.media&&e.media.blob)e.media=Object.assign({},e.media,{blob:one(e.media.blob)});return e},
+  async all(){return (await this.req('readonly',st=>st.getAll())||[]).map(x=>this.unpack(x))},async get(id){return this.unpack(await this.req('readonly',st=>st.get(id)))},
+  async put(e){const o=await this.pack(e);return this.req('readwrite',st=>st.put(o))},del(id){return this.req('readwrite',st=>st.delete(id))}};
 function libMedia(){if(M.type==='yt'&&yt.id){let t='';try{t=yt.player.getVideoData().title}catch(e){}return {type:'yt',id:yt.id,title:t||$('ytTitle').textContent||''}}
   if(M.type==='file'&&audioFileRef)return {type:'file',name:audioFileRef.name,blob:audioFileRef};return null}
 function libSyncNow(){return P.synced&&hasAudio()?{bpm:P.bpm,offset:P.offset,map:P.map?{i0:P.map.i0,t:Array.from(P.map.t,x=>Math.round(x*1000))}:null}:null}
@@ -4537,7 +4547,7 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
 <script>
 /* ===== app behaviour (installed on a phone / from the store) ===== */
 (function(){const $=id=>document.getElementById(id);
-  const APP_VER='3.22';{const v=$('appVer');if(v)v.textContent='v'+APP_VER}
+  const APP_VER='3.23';{const v=$('appVer');if(v)v.textContent='v'+APP_VER}
   // ---- Android back button: closes what is open (menu, settings, search...) instead of leaving the app
   const OV=[['guideSl',()=>$('gsX').click()],['moreSheet',()=>$('msClose').click()],['ytSearch',()=>closeSearch()],['syncPop',()=>$('spClose').click()],['tapFix',()=>$('tfCancel').click()],
     ['metroPop',()=>{$('metroPop').hidden=true}],['proOv',()=>{$('proOv').hidden=true}],
