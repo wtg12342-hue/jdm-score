@@ -1,0 +1,24 @@
+name: asc-sub
+# 월 구독 상품(JDM Pro 월 2,900원, 첫 7일 무료) 만들기·고치기. 심사 제출은 하지 않아요.
+on:
+  push:
+    branches: [asc-sub]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sub:
+    runs-on: ubuntu-latest
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: printf '%s\n' "$ASC_KEY_P8" > /tmp/key.p8 && echo "KEY=/tmp/key.p8" >> $GITHUB_ENV
+      - run: pip install -q pyjwt cryptography requests
+      - run: python3 .github/ios/asc_sub.py
+      - if: always()
+        run: rm -f /tmp/key.p8
