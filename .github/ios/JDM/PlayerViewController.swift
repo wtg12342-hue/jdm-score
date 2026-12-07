@@ -17,7 +17,7 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandler, WKNa
     private lazy var signIn = SignIn(host: self)
     /// Tells the page, before it loads, what this app can do, and gives it `jdmCall(op, args) → Promise`.
     static let shim = """
-    window.JDM_NATIVE={v:'1.1',store:true,auth:true};
+    window.JDM_NATIVE={v:'1.1',store:true,auth:true,sub:true};
     (function(){var n=0,W={};
       window.jdmCall=function(op,a){return new Promise(function(res,rej){var id=++n;W[id]={res:res,rej:rej};
         try{webkit.messageHandlers.jdm.postMessage({t:'call',id:id,op:op,a:a||{}})}catch(e){delete W[id];rej(e)}})};
@@ -99,18 +99,17 @@ final class PlayerViewController: UIViewController, WKScriptMessageHandler, WKNa
         switch op {
         case "status":  Task { reply(id, await ProStore.status()) }
         case "restore": Task { reply(id, await ProStore.restore()) }
-        case "buy":
-            Task {
-                do { let t = try await ProStore.buy(ProStore.proID); reply(id, t == nil ? nil : ["pro": true]) }
-                catch { fail(id, "\(error)") }
-            }
-        case "trial":
+        case "buy", "trial":
             Task {
                 do {
-                    let t = try await ProStore.buy(ProStore.trialID)
-                    reply(id, t.map { ["t0": $0.purchaseDate.timeIntervalSince1970 * 1000] })
-                } catch { fail(id, "\(error)") }
+                    guard try await ProStore.subscribe() != nil else { reply(id, nil); return }
+                    let st = await ProStore.status()
+                    reply(id, st)
+                }
+                catch { fail(id, "\(error)") }
             }
+        case "manage":
+            Task { @MainActor in await ProStore.manage(from: view); let st = await ProStore.status(); reply(id, st) }
         case "signin":
             signIn.start(from: view) { [weak self] r in
                 Task { @MainActor in

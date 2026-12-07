@@ -4535,7 +4535,7 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
 <script>
 /* ===== app behaviour (installed on a phone / from the store) ===== */
 (function(){const $=id=>document.getElementById(id);
-  const APP_VER='3.20';{const v=$('appVer');if(v)v.textContent='v'+APP_VER}
+  const APP_VER='3.21';{const v=$('appVer');if(v)v.textContent='v'+APP_VER}
   // ---- Android back button: closes what is open (menu, settings, search...) instead of leaving the app
   const OV=[['guideSl',()=>$('gsX').click()],['moreSheet',()=>$('msClose').click()],['ytSearch',()=>closeSearch()],['syncPop',()=>$('spClose').click()],['tapFix',()=>$('tfCancel').click()],
     ['metroPop',()=>{$('metroPop').hidden=true}],['proOv',()=>{$('proOv').hidden=true}],
@@ -4658,6 +4658,7 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
   <div id="proPhoneBox" hidden style="margin:0 0 10px"><input id="proPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="휴대폰 번호 (결제 안내용)" style="width:100%;box-sizing:border-box;height:46px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:#0b0a08;color:#f3ead8;font:500 16px var(--f-ui)">
     <p style="margin:6px 2px 0;font:500 11.5px/1.5 var(--f-ui);color:var(--muted)">카드나 휴대폰으로 결제해요. 매달 같은 날 2,900원이 자동 결제돼요. 언제든 이 창에서 해지할 수 있고, 해지해도 낸 달까지는 Pro가 유지돼요. 결제는 페이앱(유디아이디)이 처리해요.</p></div>
   <a class="lic-go" id="proBuy" href="#" target="_blank" rel="noopener" style="display:block;text-decoration:none;line-height:52px">구매하기</a>
+  <p id="proSubNote" hidden style="margin:8px 2px 0;font:500 11px/1.55 var(--f-ui);color:var(--muted)"><span id="proSubTxt"></span> 결제는 Apple ID로 해요. 다음 결제 24시간 전까지 해지하지 않으면 같은 금액으로 매달 자동 갱신돼요. 해지는 아래 '구독 관리' 또는 설정 › Apple ID › 구독에서 언제든 할 수 있어요. <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">이용약관(EULA)</a> · <a href="https://wtg12342-hue.github.io/jdm-score/privacy.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">개인정보처리방침</a></p>
   <button class="lic-k" id="proCancel" hidden style="letter-spacing:0;text-transform:none;font:500 12.5px var(--f-ui);background:none;border:0;margin:6px auto 0;display:block;text-decoration:underline;cursor:pointer">구독 해지</button>
   <button class="lic-k" id="proRestore" hidden style="letter-spacing:0;text-transform:none;font:500 12.5px var(--f-ui);background:none;border:0;margin:6px auto 0;display:block;text-decoration:underline;cursor:pointer">구매 복원</button>
   <details class="pro-code" id="proCodeBox"><summary>코드가 있어요</summary>
@@ -4699,7 +4700,12 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
   const trialUsed=()=>!!get('t0',0);
   // the iPhone app (and later the stores) plug in here: {trial(), buy(), restore()} → resolve true when done
   const hook=()=>window.PRO_STORE||null;
-  if(storeIOS)window.PRO_STORE={
+  // iPhone app with the monthly subscription (JDM_NATIVE.sub): Apple runs the free week (introductory offer) and renewals
+  const iosSub=storeIOS&&!!NATIVE.sub;let iosPrice='',iosTrial=true;
+  if(storeIOS)window.PRO_STORE=iosSub?{
+    buy:async()=>{const r=await jdmCall('buy');if(!r)return false;sync(r);return !!r.pro},
+    restore:async()=>{const r=await jdmCall('restore');sync(r);return !!(r&&r.pro)},
+    manage:async()=>{const r=await jdmCall('manage');sync(r)}}:{
     trial:async()=>{const r=await jdmCall('trial');if(r&&r.t0){put('t0',r.t0);return 'set'}return false},
     buy:async()=>{const r=await jdmCall('buy');return !!(r&&r.pro)},
     restore:async()=>{const r=await jdmCall('restore');sync(r);return !!(r&&r.pro)}};
@@ -4747,8 +4753,12 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
       if(j.ok){toast('해지했어요. '+(j.until?new Date(j.until-2*864e5).toLocaleDateString('ko-KR')+'까지 Pro를 쓸 수 있어요.':''),4000);await webStatus();close()}else toast('해지하지 못했어요. 잠시 뒤 다시 해 주세요.',3000)}
     catch(e){toast('해지하지 못했어요. 인터넷 연결을 확인해 주세요.',3000)}finally{$('proCancel').textContent='구독 해지'}}
   // what Apple says this Apple ID owns: Pro, and when the free trial was started
-  function sync(r){if(!r)return;if(r.price){const pp=document.querySelector('#proOv .pro-price');if(pp&&pp.firstChild)pp.firstChild.textContent=r.price+' '}if(r.t0)put('t0',r.t0);if(r.pro)put('lic',{ok:1,kind:'store',at:Date.now()});else{const l=get('lic',null);if(l&&l.kind==='store')put('lic',null)}try{ui()}catch(e){}}
-  const licensed=()=>{const l=get('lic',null);return !!(l&&l.ok&&!(l.kind==='web'&&l.until&&l.until<Date.now()))};
+  function sync(r){if(!r)return;
+    if(iosSub){if(r.price)iosPrice=r.price;iosTrial=r.trial!==false;
+      if(r.pro)put('lic',{ok:1,kind:'store',at:Date.now(),until:r.until||0,inTrial:!!r.inTrial,willRenew:r.willRenew!==false});else{const l=get('lic',null);if(l&&l.kind==='store')put('lic',null)}
+      try{ui()}catch(e){}return}
+    if(r.price){const pp=document.querySelector('#proOv .pro-price');if(pp&&pp.firstChild)pp.firstChild.textContent=r.price+' '}if(r.t0)put('t0',r.t0);if(r.pro)put('lic',{ok:1,kind:'store',at:Date.now()});else{const l=get('lic',null);if(l&&l.kind==='store')put('lic',null)}try{ui()}catch(e){}}
+  const licensed=()=>{const l=get('lic',null);return !!(l&&l.ok&&!(l.kind==='web'&&l.until&&l.until<Date.now())&&!(l.kind==='store'&&l.until&&l.until+864e5<Date.now()))};
   // the owner's own devices (원장님 모드) always have everything
   const has=()=>!enabled||licensed()||trialLeft()>0||(()=>{try{return localStorage.getItem('jdmOwner')==='1'}catch(e){return false}})();
   const norm=c=>String(c||'').trim();
@@ -4775,19 +4785,25 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
     $('proCodeBox').hidden=lic||store;$('proRestore').hidden=lic||!(store||webPay);
     if(webPay){const pp=document.querySelector('#proOv .pro-price');if(pp&&pp.firstChild)pp.firstChild.textContent='월 '+won(PA.price||2900)+' ';const sm=pp&&pp.querySelector('small');if(sm&&sm.firstChild)sm.firstChild.textContent='언제든 해지';
       const l=get('lic',null);$('proPhoneBox').hidden=lic;try{if(!$('proPhone').value)$('proPhone').value=localStorage.getItem('jdmPayPhone')||''}catch(e){}
-      $('proCancel').hidden=!(l&&l.kind==='web'&&!l.canceled);if(lic&&l&&l.kind==='web'&&l.until)st.textContent=(l.canceled?'해지됨 · ':'구독 중 · ')+new Date(l.until-2*864e5).toLocaleDateString('ko-KR')+(l.canceled?'까지 Pro':' 다음 결제');$('proBuy').textContent='월 '+won(PA.price||2900)+' 구독하기'}$('proCodeBox').open=!CFG.buy&&!webPay;$('proErr').hidden=true;$('proIn').value='';
+      $('proCancel').hidden=!(l&&l.kind==='web'&&!l.canceled);if(lic&&l&&l.kind==='web'&&l.until)st.textContent=(l.canceled?'해지됨 · ':'구독 중 · ')+new Date(l.until-2*864e5).toLocaleDateString('ko-KR')+(l.canceled?'까지 Pro':' 다음 결제');$('proBuy').textContent='월 '+won(PA.price||2900)+' 구독하기'}if(iosSub){{const li=document.querySelectorAll('#proOv .pro-list li')[2];if(li)li.textContent='같은 Apple ID의 아이폰·아이패드에서 함께'}const pr=iosPrice||'₩2,900',pp=document.querySelector('#proOv .pro-price');if(pp&&pp.firstChild)pp.firstChild.textContent='월 '+pr+' ';const sm=pp&&pp.querySelector('small');if(sm&&sm.firstChild)sm.firstChild.textContent=iosTrial?'첫 7일 무료 · 언제든 해지':'언제든 해지';
+      const l=get('lic',null),d=l&&l.until?new Date(l.until).toLocaleDateString('ko-KR'):'';$('proTrial').hidden=true;
+      if(lic&&l&&l.kind==='store'&&d)st.textContent=l.inTrial?'무료 체험 중 · '+d+(l.willRenew?'부터 매달 '+pr:'까지 (해지됨)'):l.willRenew?'구독 중 · 다음 결제 '+d:'해지됨 · '+d+'까지 Pro';
+      $('proBuy').textContent=iosTrial?'7일 무료로 시작하기':'월 '+pr+' 구독하기';
+      $('proSubNote').hidden=lic;$('proSubTxt').textContent=iosTrial?'첫 7일은 무료이고, 그 뒤 매달 '+pr+'이 결제돼요.':'매달 '+pr+'이 결제돼요.';
+      $('proCancel').textContent='구독 관리';$('proCancel').hidden=!(lic&&l&&l.kind==='store'&&l.until)}
+    $('proCodeBox').open=!CFG.buy&&!webPay;$('proErr').hidden=true;$('proIn').value='';
     $('proOv').hidden=false;try{if(typeof pause==='function'&&transport.playing)pause()}catch(e){}}
   function close(){$('proOv').hidden=true}
   function startTrial(keep){if(keep!=='set')put('t0',Date.now());close();ui();toast('7일 무료 체험이 시작됐어요. 구간 반복과 무제한 저장을 써 보세요.',3500)}
   $('proTrial').onclick=async()=>{const H=hook();if(H&&H.trial){$('proTrial').disabled=true;try{const r=await H.trial();if(r)startTrial(r)}catch(e){toast('체험을 시작하지 못했어요. 잠시 뒤 다시 해 주세요.',3000)}finally{$('proTrial').disabled=false}}else startTrial()};
   $('proBuy').addEventListener('click',async e=>{const H=hook();if(!H||!H.buy)return;e.preventDefault();$('proBuy').textContent='잠시만요…';
-    try{if(await H.buy())grant(storePlay?'play':'store')}catch(e){toast('구매를 마치지 못했어요. 잠시 뒤 다시 해 주세요.',3000)}finally{$('proBuy').textContent=webPay?'월 '+won(PA.price||2900)+' 구독하기':'구매하기'}});
+    try{if(await H.buy())grant(storePlay?'play':'store')}catch(e){toast('구매를 마치지 못했어요. 잠시 뒤 다시 해 주세요.',3000)}finally{$('proBuy').textContent=webPay?'월 '+won(PA.price||2900)+' 구독하기':iosSub?(iosTrial?'7일 무료로 시작하기':'월 '+(iosPrice||'₩2,900')+' 구독하기'):'구매하기'}});
   $('proRestore').onclick=async()=>{const H=hook();if(!H||!H.restore)return;$('proRestore').textContent='확인 중…';
     try{const ok=await H.restore();if(ok){close();toast('구매를 복원했어요. Pro가 열렸어요.',3000)}else toast(storePlay?'이 구글 계정으로 산 Pro가 없어요.':'이 Apple ID로 산 Pro가 없어요.',3000)}catch(e){toast('복원하지 못했어요. 인터넷 연결을 확인해 주세요.',3000)}finally{$('proRestore').textContent='구매 복원'}};
   // a store purchase or the account server says this person has Pro
-  function grant(kind){put('lic',{ok:1,kind:kind||'store',at:Date.now()});close();ui();toast('Pro가 열렸어요. 고맙습니다!',3000)}
+  function grant(kind){const l=get('lic',null);if(!(iosSub&&l&&l.ok&&l.kind==='store'))put('lic',{ok:1,kind:kind||'store',at:Date.now()});close();ui();toast(iosSub&&l&&l.inTrial?'7일 무료 체험이 시작됐어요. 고맙습니다!':'Pro가 열렸어요. 고맙습니다!',3000)}
   function revoke(kind){const l=get('lic',null);if(l&&l.kind===kind){put('lic',null);ui()}}
-  if($('proCancel'))$('proCancel').onclick=webCancel;
+  if($('proCancel'))$('proCancel').onclick=()=>{if(iosSub){const H=hook();if(H&&H.manage)H.manage().then(()=>{if(!$('proOv').hidden)open(why)}).catch(()=>{});return}webCancel()};
   $('proX').onclick=close;$('proOv').addEventListener('click',e=>{if(e.target===$('proOv'))close()});
   const go=async()=>{const c=norm($('proIn').value);if(!c)return;$('proGo').disabled=true;$('proGo').textContent='확인 중…';
     const k=await check(c);$('proGo').disabled=false;$('proGo').textContent='확인';

@@ -1,33 +1,48 @@
 import StoreKit
+import UIKit
 
-/// JDM Pro through Apple (StoreKit 2).
-/// - `pro`: one-time purchase (₩4,900), unlocks Pro for good on every device with the same Apple ID.
-/// - `trial7`: a ₩0 item named "7일 무료 체험". Buying it starts the 7-day trial; its purchase date is the trial start,
-///   so deleting and reinstalling the app does not give a new trial (Apple guideline 3.1.1, free trial for non-subscription apps).
+/// JDM Pro through Apple (StoreKit 2): a monthly auto-renewable subscription, the same plan as the web (월 2,900원).
+/// New subscribers get the first 7 days free (Apple's introductory offer, set in App Store Connect), so Apple keeps
+/// track of who already had the trial: deleting and reinstalling the app does not give a new one.
 enum ProStore {
-    static let proID = "kr.jdmstudio.scoreplayer.pro"
-    static let trialID = "kr.jdmstudio.scoreplayer.trial7"
+    static let subID = "kr.jdmstudio.scoreplayer.pro.monthly"
+    /// the earlier one-time item: never sold, still honored if an Apple ID owns it (TestFlight testers)
+    static let lifetimeID = "kr.jdmstudio.scoreplayer.pro"
 
     enum Failure: Error { case noProduct, unverified }
 
-    /// What this Apple ID owns: ["pro": Bool, "t0": ms since 1970 (trial start), "price": "₩4,900"]
+    /// What this Apple ID has now:
+    /// ["pro": Bool, "until": ms (end of the paid or free period), "inTrial": Bool, "willRenew": Bool,
+    ///  "price": "₩2,900", "trial": Bool (can still get the 7 free days), "sub": true]
     static func status() async -> [String: Any] {
-        var pro = false
-        var t0: Double? = nil
+        var d: [String: Any] = ["pro": false, "sub": true]
         for await r in Transaction.currentEntitlements {
             guard case .verified(let t) = r, t.revocationDate == nil else { continue }
-            if t.productID == proID { pro = true }
-            if t.productID == trialID { t0 = t.purchaseDate.timeIntervalSince1970 * 1000 }
+            if t.productID == lifetimeID { d["pro"] = true }
+            if t.productID == subID {
+                if let e = t.expirationDate, e < Date() { continue }
+                d["pro"] = true
+                if let e = t.expirationDate { d["until"] = e.timeIntervalSince1970 * 1000 }
+                d["inTrial"] = t.offerType == .introductory
+            }
         }
-        var d: [String: Any] = ["pro": pro]
-        if let t0 { d["t0"] = t0 }
-        if let p = try? await Product.products(for: [proID]).first { d["price"] = p.displayPrice }
+        if let p = try? await Product.products(for: [subID]).first {
+            d["price"] = p.displayPrice
+            if let s = p.subscription {
+                d["trial"] = await s.isEligibleForIntroOffer && s.introductoryOffer?.paymentMode == .freeTrial
+                if let st = (try? await s.status)?.first(where: { $0.state == .subscribed || $0.state == .inGracePeriod || $0.state == .inBillingRetryPeriod }),
+                   case .verified(let info) = st.renewalInfo {
+                    d["willRenew"] = info.willAutoRenew
+                }
+            }
+        }
         return d
     }
 
-    /// Buys one item. Returns nil when the person cancels (or the purchase waits for a parent's approval).
-    static func buy(_ id: String) async throws -> Transaction? {
-        guard let p = try await Product.products(for: [id]).first else { throw Failure.noProduct }
+    /// Starts the subscription (with the free week when this Apple ID can still get it).
+    /// Returns nil when the person cancels, or when the purchase waits for a parent's approval.
+    static func subscribe() async throws -> Transaction? {
+        guard let p = try await Product.products(for: [subID]).first else { throw Failure.noProduct }
         switch try await p.purchase() {
         case .success(let v):
             guard case .verified(let t) = v else { throw Failure.unverified }
@@ -44,7 +59,15 @@ enum ProStore {
         return await status()
     }
 
-    /// Purchases that finish outside the app (Ask to Buy, another device) still have to be finished.
+    /// Apple's own "manage subscription" sheet (change or cancel), inside the app.
+    @MainActor static func manage(from view: UIView) async {
+        if let scene = view.window?.windowScene {
+            do { try await AppStore.showManageSubscriptions(in: scene); return } catch {}
+        }
+        if let u = URL(string: "https://apps.apple.com/account/subscriptions") { await UIApplication.shared.open(u) }
+    }
+
+    /// Renewals, purchases finished on another device and Ask to Buy approvals still have to be finished.
     static func listen() -> Task<Void, Never> {
         Task.detached {
             for await u in Transaction.updates {

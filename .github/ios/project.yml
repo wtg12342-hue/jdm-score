@@ -1,6 +1,7 @@
 name: JDM
 options:
   bundleIdPrefix: kr.jdmstudio
+  developmentLanguage: ko
   deploymentTarget:
     iOS: "16.0"
 settings:
@@ -20,6 +21,8 @@ targets:
       path: JDM/Info.plist
       properties:
         CFBundleDisplayName: JDM 악보
+        CFBundleDevelopmentRegion: ko
+        CFBundleLocalizations: [ko]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
