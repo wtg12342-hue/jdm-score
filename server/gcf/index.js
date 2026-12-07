@@ -39,7 +39,10 @@ async function feedback(f) {
   if (f.hash && f.responsedate && !hashOk) throw fail(403, 'bad hash');
   if ((V('linkkey') || V('linkval')) && !linkOk) throw fail(403, 'bad link values');
   if (Number(f.pay_state) === 1 && !linkOk && !hashOk) return 'SUCCESS';   // 결제 요청 생성 알림: 아무것도 쓰지 않음
-  if (!linkOk && !hashOk) throw fail(403, 'no proof');
+  if (!linkOk && !hashOk) {   // 증명 없는 결제 통보: Pro는 열지 않고, 손님 결제가 실패 처리되지 않게 SUCCESS만 돌려줌 (기록 남겨서 확인)
+    console.error('NO PROOF notice', JSON.stringify({ st: f.pay_state, var1: f.var1, mul_no: f.mul_no, rebill_no: f.rebill_no, price: f.price || f.goodprice }));
+    return 'SUCCESS';
+  }
   const uid = String(f.var1 || '');
   if (!UID_RE.test(uid)) throw fail(400, 'bad uid');
   const st = Number(f.pay_state), price = Number(f.price || f.goodprice || 0);
