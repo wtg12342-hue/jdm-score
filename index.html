@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>html{background:#050505}</style>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><script>if(/JDMiOS/.test(navigator.userAgent))document.documentElement.classList.add('iosapp')</script><style>html{background:#050505}</style>
 <style>:root{color-scheme:dark}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>JDM 악보 플레이어</title>
 <meta name="description" content="드럼 악보를 노래에 맞춰 넘겨 주는 연습 앱">
@@ -1158,6 +1158,8 @@ button,.btn,.ib,.mixbtn,.deck,.topbar{-webkit-user-select:none;user-select:none;
 .updbar button{height:32px;padding:0 14px;border:0;border-radius:99px;background:var(--gold);color:#17110a;font:650 13px var(--f-ui);cursor:pointer}
 .appinfo p{margin:2px 0 8px}.appinfo .bizinfo{font-size:11px;line-height:1.6;color:var(--muted);margin:10px 0 0;word-break:keep-all}.appinfo a.btn{text-decoration:none}
 @media (display-mode:standalone){body .topbar{padding-top:env(safe-area-inset-top,0px);height:calc(var(--bar) + env(safe-area-inset-top,0px))}}
+/* 3.22 아이폰 앱(전체 화면 WKWebView)도 위쪽 상태바·다이내믹 아일랜드만큼 내려서 버튼이 눌리게 */
+html.iosapp body .topbar{padding-top:env(safe-area-inset-top,0px);height:calc(var(--bar) + env(safe-area-inset-top,0px))}
 
 /* ===== access code ===== */
 .licov{position:fixed;inset:0;z-index:95;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.72);backdrop-filter:blur(8px)}
@@ -4535,7 +4537,7 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
 <script>
 /* ===== app behaviour (installed on a phone / from the store) ===== */
 (function(){const $=id=>document.getElementById(id);
-  const APP_VER='3.21';{const v=$('appVer');if(v)v.textContent='v'+APP_VER}
+  const APP_VER='3.22';{const v=$('appVer');if(v)v.textContent='v'+APP_VER}
   // ---- Android back button: closes what is open (menu, settings, search...) instead of leaving the app
   const OV=[['guideSl',()=>$('gsX').click()],['moreSheet',()=>$('msClose').click()],['ytSearch',()=>closeSearch()],['syncPop',()=>$('spClose').click()],['tapFix',()=>$('tfCancel').click()],
     ['metroPop',()=>{$('metroPop').hidden=true}],['proOv',()=>{$('proOv').hidden=true}],
