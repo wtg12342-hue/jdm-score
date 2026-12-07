@@ -1,0 +1,23 @@
+name: asc-v11
+# 1.1.0 버전 페이지 채우기. .github/ios/v11-step 이 submit 이면 심사 제출까지.
+on:
+  push:
+    branches: [asc-v11]
+permissions:
+  contents: read
+jobs:
+  v11:
+    runs-on: ubuntu-latest
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: printf '%s\n' "$ASC_KEY_P8" > /tmp/key.p8 && echo "KEY=/tmp/key.p8" >> $GITHUB_ENV
+      - run: pip install -q pyjwt cryptography requests
+      - run: STEP=$(cat .github/ios/v11-step) python3 .github/ios/asc_v11.py
+      - if: always()
+        run: rm -f /tmp/key.p8
