@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>html{background:#050505}</style>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><script>if(/JDMiOS/.test(navigator.userAgent))document.documentElement.classList.add('iosapp')</script><style>html{background:#050505}</style>
 <style>:root{color-scheme:dark}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>JDM 악보 플레이어</title>
 <meta name="description" content="드럼 악보를 노래에 맞춰 넘겨 주는 연습 앱">
@@ -761,7 +761,7 @@ body .chipbtn{height:30px;border-radius:99px;border:1px solid var(--line);backgr
 body .stand{background:radial-gradient(120% 80% at 50% 0%,#0d0c0a,var(--desk) 60%)}
 body .col{border-radius:3px;background:var(--paper);box-shadow:0 0 0 1px rgba(216,182,122,.12),0 40px 90px rgba(0,0,0,.75),0 8px 20px rgba(0,0,0,.5)}
 body .col canvas{filter:none}
-body .strip{border-radius:3px;background:var(--paper)}
+body .strip{border-radius:0;background:var(--paper)}
 body .col .badge{background:var(--gold);color:#1a1307;font-weight:700}
 body .hl{background:linear-gradient(90deg,rgba(216,182,122,0),rgba(216,182,122,.1) 5%,rgba(216,182,122,.1) 95%,rgba(216,182,122,0))}
 body .mhl{background:linear-gradient(180deg,rgba(226,190,128,.30),rgba(216,182,122,.18));box-shadow:inset 0 0 0 1px rgba(184,145,90,.55);border-radius:3px}
@@ -1158,6 +1158,8 @@ button,.btn,.ib,.mixbtn,.deck,.topbar{-webkit-user-select:none;user-select:none;
 .updbar button{height:32px;padding:0 14px;border:0;border-radius:99px;background:var(--gold);color:#17110a;font:650 13px var(--f-ui);cursor:pointer}
 .appinfo p{margin:2px 0 8px}.appinfo .bizinfo{font-size:11px;line-height:1.6;color:var(--muted);margin:10px 0 0;word-break:keep-all}.appinfo a.btn{text-decoration:none}
 @media (display-mode:standalone){body .topbar{padding-top:env(safe-area-inset-top,0px);height:calc(var(--bar) + env(safe-area-inset-top,0px))}}
+/* 3.22 아이폰 앱(전체 화면 WKWebView)도 위쪽 상태바·다이내믹 아일랜드만큼 내려서 버튼이 눌리게 */
+html.iosapp body .topbar{padding-top:env(safe-area-inset-top,0px);height:calc(var(--bar) + env(safe-area-inset-top,0px))}
 
 /* ===== access code ===== */
 .licov{position:fixed;inset:0;z-index:95;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.72);backdrop-filter:blur(8px)}
@@ -1665,8 +1667,9 @@ const PCACHE_VER=(()=>{let h=2166136261;const src=Object.values(ScoreScan).map(S
 const PC={db:null,open(){if(this.db)return Promise.resolve(this.db);return new Promise((res,rej)=>{let r;try{r=indexedDB.open('jdm-pagecache',1)}catch(e){rej(e);return}
     r.onupgradeneeded=()=>{r.result.createObjectStore('pages',{keyPath:'key'})};r.onsuccess=()=>{this.db=r.result;res(r.result)};r.onerror=()=>rej(r.error)})},
   async req(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('pages',mode),q=fn(t.objectStore('pages'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})},
-  get(k){return this.req('readonly',st=>st.get(k)).catch(()=>null)},
-  put(e){return this.req('readwrite',st=>st.put(e)).catch(()=>null)},
+  // 3.23: the page picture is kept as bytes (a Blob stored again from the database fails in the iPhone app)
+  async get(k){const h=await this.req('readonly',st=>st.get(k)).catch(()=>null);if(h&&h.buf){h.blob=new Blob([h.buf],{type:'image/png'});delete h.buf}return h},
+  async put(e){try{const o=Object.assign({},e);if(o.blob&&typeof o.blob.arrayBuffer==='function'){o.buf=await o.blob.arrayBuffer();delete o.blob}return await this.req('readwrite',st=>st.put(o))}catch(x){return null}},
   async prune(max){try{const all=await this.req('readonly',st=>st.getAllKeys());if(all.length<=max)return;
     const rows=await this.req('readonly',st=>st.getAll());rows.sort((a,b)=>(a.at||0)-(b.at||0));for(const r of rows.slice(0,rows.length-max))await this.req('readwrite',st=>st.delete(r.key))}catch(e){}}};
 async function fileHash(buf){try{const h=await crypto.subtle.digest('SHA-256',buf);return Array.from(new Uint8Array(h).slice(0,12),b=>b.toString(16).padStart(2,'0')).join('')}catch(e){return null}}
@@ -1769,8 +1772,9 @@ function pageLayout(c){
   const cutBetween=(a,b)=>{const mid=(a+b)/2;if(!img)return mid;
     // (this line's words, where the page's last line has its own: the cut goes under them, on the emptiest row before the next line's notes)
     if(lyr){const y0=Math.round(a+lyr.d),y1=Math.round(a+lyr.d+lyr.h);if(y1<b-sp*0.3&&cover(y0,y1)>=0.06){let by=-1,bv=1e9;const e=Math.min(Math.round(b-sp*0.3),Math.round(y1+sp*2.2));
-        for(let y=Math.round(y1-sp*0.15);y<=e;y++){const v=dark(y);if(v<bv){bv=v;by=y}if(v<=blankMax){let k=y;while(k+1<=e&&dark(k+1)<=blankMax)k++;by=(y+k)/2;break}}
-        if(by>=0)return by}}const ya=Math.round(a+sp*0.5),yb=Math.round(b-sp*0.5);let best=null,run=-1;
+        for(let y=Math.round(y1-sp*0.15);y<=e;y++){const v=dark(y);if(v<bv){bv=v;by=y}if(v<=blankMax){let k=y;while(k+1<=e&&dark(k+1)<=blankMax)k++;by=(y+k)/2;bv=-1;break}}
+        // 3.23: only on an empty row; the 'least ink' row there is often the next line's stems and beams (cut in two)
+        if(by>=0&&(bv<0||window.__lyrCutOld))return by}}const ya=Math.round(a+sp*0.5),yb=Math.round(b-sp*0.5);let best=null,run=-1;
     const gaps=[];
     for(let y=ya;y<=yb+1;y++){const bl=y<=yb&&dark(y)<=blankMax;if(bl&&run<0)run=y;
       if(!bl&&run>=0){const h=y-run,cy=(run+y-1)/2,sc=h-Math.abs(cy-mid)*0.25;if(h>=2){gaps.push([run,y-1]);if(!best||sc>best.sc)best={sc,cy}}run=-1}}
@@ -2338,7 +2342,7 @@ function placeMarks(el,on,sx,sw,y,h,L,toPx){const mr=el.querySelector('.mrc');if
   const sp=barSpan(L);
   if(sp.mr){const x0=toPx(sp.x0),x1=toPx(sp.x1);Hd(mr,!!(false));_sw(mr,'left',x0+'px');_sw(mr,'width',(x1-x0)+'px');_sw(mr,'top',y+'px');_sw(mr,'height',h+'px');
     {const hb=`${sp.mr.j+1}<small> / ${sp.mr.k}마디</small>`;if(mr._hb!==hb){mr._hb=hb;mr.querySelector('b').innerHTML=hb}_sw(mr.querySelector('u'),'width',(sp.mr.frac*100).toFixed(1)+'%')}}
-  else mr.hidden=true}
+  else setHid(mr,true)}
 function loopMarks(box,first,last){
   if(!box.querySelector('.lab'))box.innerHTML='<span class="lab"></span><span class="ab" style="left:0">A</span><span class="ab" style="left:100%">B</span>';
   const [lab,a,b]=box.querySelectorAll('.lab,.ab');lab.style.display=first?'':'none';a.style.display=first?'':'none';b.style.display=last?'':'none';
@@ -2356,7 +2360,8 @@ function layoutViews(){
   // 3.06 스크롤 보기도 +/−로 커져요: 줄째로 커지고 화면 폭까지만 (위아래 음표·기호가 잘리지 않아요)
   const sw=W<700?W-8:Math.min(W-16,Math.min(W-32,Math.max(560,H*1.5),1600)*(P.zoom||1));
   scale.strip=sw/maxW;scale.stripW=sw;scale.anchor=H*.42;
-  let y=24;built.strips.forEach((s,i)=>{s.top=y;const h=s.h*scale.strip;s.el.style.width=s.w*scale.strip+'px';s.el.style.height=h+'px';s.hpx=h;y+=h});
+  // 3.23: whole pixels, so no hairline shows between two strips (a stem across the cut looked broken)
+  let y=24;built.strips.forEach((s,i)=>{s.top=y;const h=Math.round(s.h*scale.strip);s.el.style.width=s.w*scale.strip+'px';s.el.style.height=h+'px';s.hpx=h;y+=h});
   const box=$('strips');_sw(box,'width',sw+'px');_sw(box,'marginLeft',(-sw/2)+'px');
   layoutSpread(W,H);
   lastSpreadKey='';render(true);
@@ -2524,6 +2529,11 @@ function loopRect(sysIdx){ // measures of the loop inside one system, in source 
   if(!ms.length)return null;return [S.measures[ms[0]].x0,S.measures[ms[ms.length-1]].x1];
 }
 
+/* 3.23: write to the page only when something changed. Even the same text written again makes the phone recompute the
+   whole page's styles (the score stuttered while playing) */
+function setTxt(el,v){v=String(v);if(el&&el.textContent!==v)el.textContent=v}
+function setVar(el,k,v){if(el&&el.style.getPropertyValue(k)!==v)el.style.setProperty(k,v)}
+function setHid(el,v){v=!!v;if(el&&el.hidden!==v)el.hidden=v}
 function render(force){
   if(!S.measures.length||!S.tl||!S.tl.length)return;
   const beat=viewBeat();
@@ -2533,9 +2543,9 @@ function render(force){
    // shows how long until bar 1, and only the last bar before it counts in
    const intro=transport.playing&&L.before&&!inCi;
    // during the count-in the counter counts it out: 예비 1, 2, 3, 4
-   let ck='';if(intro){const sec=Math.max(0,Math.ceil((bToT(c?c[0]:0)-M.time())/Math.max(0.05,P.speed)));mn.textContent='전주';ck='intro/'+sec}
-   else if(inCi){const nb=Math.max(1,Math.round(L.m.beats||P.bpb)),w=c?beat-c[0]:beat,n=Math.floor(((w%nb)+nb)%nb+1e-6)+1;mn.textContent='예비 '+n;ck=n+'/'+nb}
-   else mn.textContent=L.before?'준비':(S.measures[L.mi].no||L.mi+1);mn.classList.toggle('cing',!!inCi);
+   let ck='';if(intro){const sec=Math.max(0,Math.ceil((bToT(c?c[0]:0)-M.time())/Math.max(0.05,P.speed)));setTxt(mn,'전주');ck='intro/'+sec}
+   else if(inCi){const nb=Math.max(1,Math.round(L.m.beats||P.bpb)),w=c?beat-c[0]:beat,n=Math.floor(((w%nb)+nb)%nb+1e-6)+1;setTxt(mn,'예비 '+n);ck=n+'/'+nb}
+   else setTxt(mn,L.before?'준비':(S.measures[L.mi].no||L.mi+1));if(mn.classList.contains('cing')!==!!inCi)mn.classList.toggle('cing',!!inCi);
    if(ck.startsWith('intro/')){const cf=$('ciFlash');if(cf._k!==ck){cf._k=ck;cf.hidden=false;const sec=+ck.split('/')[1];
      cf.innerHTML=`<small>전주</small><b>${sec}</b><span class="cf-s">${c?'초 뒤 예비박 시작':'초 뒤 1마디 시작'}</span>`}}
    // and big on the score: 예비박 ● ● ○ ○
@@ -3837,8 +3847,15 @@ const LDB={db:null,
   open(){if(this.db)return Promise.resolve(this.db);return new Promise((res,rej)=>{let r;try{r=indexedDB.open('jdm-library',1)}catch(e){rej(e);return}
     r.onupgradeneeded=()=>{r.result.createObjectStore('songs',{keyPath:'id'})};r.onsuccess=()=>{this.db=r.result;res(r.result)};r.onerror=()=>rej(r.error)})},
   async req(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('songs',mode),q=fn(t.objectStore('songs'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})},
-  all(){return this.req('readonly',st=>st.getAll())},get(id){return this.req('readonly',st=>st.get(id))},
-  put(e){return this.req('readwrite',st=>st.put(e))},del(id){return this.req('readwrite',st=>st.delete(id))}};
+  // 3.23: files are kept as plain bytes (ArrayBuffer), not Blob/File objects. The iPhone app's web view (WKWebView) often
+  // refuses to store a Blob again once it came out of the database ('저장하지 못했어요'); bytes always store.
+  async pack(e){const one=async b=>(b&&typeof b.arrayBuffer==='function')?{__buf:await b.arrayBuffer(),type:b.type||''}:b;
+    const o=Object.assign({},e);if(e.files)o.files=await Promise.all(e.files.map(async f=>Object.assign({},f,{blob:await one(f.blob)})));
+    if(e.media&&e.media.blob)o.media=Object.assign({},e.media,{blob:await one(e.media.blob)});return o},
+  unpack(e){if(!e)return e;const one=b=>(b&&b.__buf)?new Blob([b.__buf],{type:b.type||''}):b;
+    if(e.files)e.files=e.files.map(f=>Object.assign({},f,{blob:one(f.blob)}));if(e.media&&e.media.blob)e.media=Object.assign({},e.media,{blob:one(e.media.blob)});return e},
+  async all(){return (await this.req('readonly',st=>st.getAll())||[]).map(x=>this.unpack(x))},async get(id){return this.unpack(await this.req('readonly',st=>st.get(id)))},
+  async put(e){const o=await this.pack(e);return this.req('readwrite',st=>st.put(o))},del(id){return this.req('readwrite',st=>st.delete(id))}};
 function libMedia(){if(M.type==='yt'&&yt.id){let t='';try{t=yt.player.getVideoData().title}catch(e){}return {type:'yt',id:yt.id,title:t||$('ytTitle').textContent||''}}
   if(M.type==='file'&&audioFileRef)return {type:'file',name:audioFileRef.name,blob:audioFileRef};return null}
 function libSyncNow(){return P.synced&&hasAudio()?{bpm:P.bpm,offset:P.offset,map:P.map?{i0:P.map.i0,t:Array.from(P.map.t,x=>Math.round(x*1000))}:null}:null}
@@ -4535,7 +4552,7 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
 <script>
 /* ===== app behaviour (installed on a phone / from the store) ===== */
 (function(){const $=id=>document.getElementById(id);
-  const APP_VER='3.21';{const v=$('appVer');if(v)v.textContent='v'+APP_VER}
+  const APP_VER='3.25';{const v=$('appVer');if(v)v.textContent='v'+APP_VER}
   // ---- Android back button: closes what is open (menu, settings, search...) instead of leaving the app
   const OV=[['guideSl',()=>$('gsX').click()],['moreSheet',()=>$('msClose').click()],['ytSearch',()=>closeSearch()],['syncPop',()=>$('spClose').click()],['tapFix',()=>$('tfCancel').click()],
     ['metroPop',()=>{$('metroPop').hidden=true}],['proOv',()=>{$('proOv').hidden=true}],
@@ -4586,7 +4603,7 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
       Object.assign(box.style,{position:'fixed',left:'auto',top:'auto',right:(pin?8:rr)+'px',width:mini?'':'204px',bottom:bot+'px'})}
     else{['position','left','top','width','right','bottom'].forEach(k=>box.style[k]='')}}
   // 3.03 PC: '노래와 악보 맞추기'는 메모 막대처럼 아래 가운데에 바로 떠요 (재생 막대 바로 위). 자리는 미리 재 둬서 움직이지 않아요.
-  if(hosted){const setB=()=>{const sr=$('stand').getBoundingClientRect();document.body.style.setProperty('--standB',Math.max(0,innerHeight-sr.bottom)+'px')};setB();addEventListener('resize',setB);setInterval(setB,1000)}
+  if(hosted){const setB=()=>{const sr=$('stand').getBoundingClientRect();setVar(document.body,'--standB',Math.max(0,innerHeight-sr.bottom)+'px')};setB();addEventListener('resize',setB);setInterval(setB,1000)}
   if(hosted)document.body.appendChild(box); // out of the score area, so it can sit in the player
   // the slot moves when a score is opened later, the drawer opens, the screen changes: follow it (a slot not laid out yet must not fix the video at no width)
   {let sig='';setInterval(()=>{if(box.hidden)return;place();if(!last)return;const r=slot.getBoundingClientRect(),g=[r.left,r.top,r.width].map(Math.round).join();if(g!==sig){sig=g;place2()}},350)}
@@ -4909,10 +4926,10 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
   // ---- 1. saving: a labelled button on the phone, and the song is saved by itself once it is matched
   window.autoSave=async function(msg){let e=null;try{if(!(window.PRO&&PRO.active()&&!PRO.has()&&!S.libId))e=await libSave(true)}catch(x){}
     toast(e?msg:'맞췄어요 ✓ 위의 \'저장\'을 눌러 내 곡에 저장하세요',2600)};
-  function bar(){const has=S.measures&&S.measures.length>0&&$('welcome').hidden;document.body.classList.toggle('hasScore',!!has);
-    const b=$('saveBtn');if(phone()){const sv=!!S.libId;b.classList.toggle('saved',sv);if(!b.classList.contains('done'))$('saveLbl').textContent=sv?'저장됨':'저장';
-      b.title=sv?'내 곡에 저장돼 있어요. 고친 것도 저절로 저장돼요.':'눌러서 내 곡에 저장해요. 다음엔 내 곡에서 바로 열어요.'}
-    const r=$('rotBtn');r.hidden=!has||!phone();if(!r.hidden){const land=innerWidth>innerHeight;r.querySelector('.t').textContent=land?'세로':'가로';r.title=land?'세로로 보기':'가로로 보기'}}
+  function bar(){const has=S.measures&&S.measures.length>0&&$('welcome').hidden;if(document.body.classList.contains('hasScore')!==!!has)document.body.classList.toggle('hasScore',!!has);
+    const b=$('saveBtn');if(phone()){const sv=!!S.libId;if(b.classList.contains('saved')!==sv)b.classList.toggle('saved',sv);if(!b.classList.contains('done'))setTxt($('saveLbl'),sv?'저장됨':'저장');
+      const ti=sv?'내 곡에 저장돼 있어요. 고친 것도 저절로 저장돼요.':'눌러서 내 곡에 저장해요. 다음엔 내 곡에서 바로 열어요.';if(b.title!==ti)b.title=ti}
+    const r=$('rotBtn');setHid(r,!has||!phone());if(!r.hidden){const land=innerWidth>innerHeight;setTxt(r.querySelector('.t'),land?'세로':'가로');const ti=land?'세로로 보기':'가로로 보기';if(r.title!==ti)r.title=ti}}
   setInterval(bar,600);addEventListener('resize',bar);bar();
   // ---- 2. landscape in one tap (Android: full screen and turned; iPhone cannot be turned by a page)
   $('rotBtn').onclick=async()=>{const land=innerWidth>innerHeight,so=screen.orientation;
@@ -5022,14 +5039,14 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
 <script>
 /* 2.60: the matching guide next to the video, and "지금이 1마디" for the song's first beat */
 (function(){const $=id=>document.getElementById(id);
-  function sync(){const on=!!pin&&!$('pinBar').hidden;$('pinTop').hidden=!on;if(!on)return;
-    const tb=document.querySelector('.topbar').getBoundingClientRect().bottom;document.body.style.setProperty('--tbB',Math.round(tb)+'px');
-    document.body.style.setProperty('--pbH2',$('pinBar').offsetHeight+'px');
-    const n=pin.pts.length,tapping=pin.tapping;$('ptK').textContent=$('pbK').textContent;
-    if(tapping){$('ptT').textContent=$('pbT').textContent;$('ptS').textContent=$('pbS').textContent}
-    else if(!n){$('ptT').textContent='노래를 들으면서 악보에 맞춰 주세요';$('ptS').textContent='노래가 시작되는 순간 아래 금색 버튼을 누르거나, 지금 들리는 마디를 악보에서 톡 누르세요.'}
-    else{$('ptT').textContent='맞췄어요 ✓ 커서가 노래를 따라가요';$('ptS').textContent='어긋나면 그때 들리는 마디를 악보에서 톡. 잘 맞으면 완료.'}
-    $('pbOne').hidden=tapping||n>0}
+  function sync(){const on=!!pin&&!$('pinBar').hidden;setHid($('pinTop'),!on);if(!on)return;
+    const tb=document.querySelector('.topbar').getBoundingClientRect().bottom;setVar(document.body,'--tbB',Math.round(tb)+'px');
+    setVar(document.body,'--pbH2',$('pinBar').offsetHeight+'px');
+    const n=pin.pts.length,tapping=pin.tapping;setTxt($('ptK'),$('pbK').textContent);
+    if(tapping){setTxt($('ptT'),$('pbT').textContent);setTxt($('ptS'),$('pbS').textContent)}
+    else if(!n){setTxt($('ptT'),'노래를 들으면서 악보에 맞춰 주세요');setTxt($('ptS'),'노래가 시작되는 순간 아래 금색 버튼을 누르거나, 지금 들리는 마디를 악보에서 톡 누르세요.')}
+    else{setTxt($('ptT'),'맞췄어요 ✓ 커서가 노래를 따라가요');setTxt($('ptS'),'어긋나면 그때 들리는 마디를 악보에서 톡. 잘 맞으면 완료.')}
+    setHid($('pbOne'),tapping||n>0)}
   const pu=window.pinUI;window.pinUI=function(){const r=pu.apply(this,arguments);try{sync()}catch(e){}return r};
   setInterval(()=>{try{sync()}catch(e){}},400);addEventListener('resize',()=>{try{sync()}catch(e){}});
   $('pbOne').onclick=()=>{if(!pin||!S.tl.length)return;const mi=S.tl[0].mi;pinAt(mi);toast('1마디를 노래에 맞췄어요',1600)};
@@ -5095,7 +5112,7 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
     w.appendChild(col('l','◀ 커서 왼쪽으로','커서가 노래보다 빠를 때',[['◀ 0.02초','0.02'],['◀ 1박','beat'],['◀ 1마디','bar']]));
     w.appendChild(col('r','커서 오른쪽으로 ▶','커서가 노래보다 늦을 때',[['0.02초 ▶','-0.02'],['1박 ▶','-beat'],['1마디 ▶','-bar']]));return w}
   {const pop=$('syncPop'),gs=pop&&pop.querySelector('.sp-gs');if(gs){const gr=[...gs.querySelectorAll('.sp-g')];gr.slice(0,2).forEach(g=>g.classList.add('mvold'));
-    gs.insertBefore(cols(k=>{const b=pop.querySelector('.sp-grid [data-shift="'+k+'"]');b&&b.click()}),gs.firstChild)}}
+    const mv=cols(k=>{const b=pop.querySelector('.sp-grid [data-shift="'+k+'"]');b&&b.click()});gs.insertBefore(mv,gs.firstChild);}}
   {const box=document.querySelector('#syncAsk .sa-btns');if(box){const gr=[...box.querySelectorAll('.sa-grp')];gr.slice(0,2).forEach(g=>g.classList.add('mvold'));
     const w=cols(k=>{if(k==='0.02'||k==='-0.02'){if(typeof shiftSync==='function')shiftSync(k==='0.02'?0.02:-0.02);return}const b=box.querySelector('[data-shift="'+k+'"]');b&&b.click()},'sa');
     // the panel only has beat/bar: drop the 0.02s row there
@@ -5246,8 +5263,8 @@ window.addEventListener('hashchange',()=>{if(shareTake())shareAsk()});
   function close(){on=false;popClose();document.body.classList.remove('annon');$('annBar').hidden=true;$('annHint').hidden=true;cur=null;touches.clear()}
   $('abDone').onclick=close;$('annFab').onclick=open;$('annBtn').onclick=()=>on?close():open();
   // the pen button sits above the player controls
-  setInterval(()=>{const has=S.measures.length&&$('welcome').hidden&&!(typeof pin!=='undefined'&&pin);$('annFab').hidden=true;$('annBtn').hidden=!has;
-    if(has){const b=innerHeight-$('stand').getBoundingClientRect().bottom+12;document.body.style.setProperty('--annB',Math.max(70,b)+'px')}
+  setInterval(()=>{const has=S.measures.length&&$('welcome').hidden&&!(typeof pin!=='undefined'&&pin);setHid($('annFab'),true);setHid($('annBtn'),!has);
+    if(has){const b=innerHeight-$('stand').getBoundingClientRect().bottom+12;setVar(document.body,'--annB',Math.max(70,b)+'px')}
     if(scoreKey()!==key)load()},500);
   // saved songs carry their marks (for sending to a student later)
   {const ls=window.libSave;window.libSave=async function(){const e=await ls.apply(this,arguments);try{if(e&&key){e.ann=A;await LDB.put(e)}}catch(x){}return e}}
@@ -5378,7 +5395,28 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState!==
 .findsong svg{width:20px;height:20px}.findsong small{font:600 12px var(--f-ui);opacity:.7;margin-left:2px}
 @keyframes fsIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 body.ysopen .findsong,body.annon .findsong{display:none!important}
+/* 3.24 처음 쓰는 사람을 위한 3단계 안내: 악보 → 노래 → 맞추기. 지금 할 일 하나만 크게 보여요 */
+.nstep{position:fixed;left:50%;transform:translateX(-50%);z-index:36;width:min(420px,calc(100% - 24px));box-sizing:border-box;padding:14px 16px 16px;border-radius:20px;
+  background:rgba(12,11,9,.97);border:1px solid rgba(216,182,122,.35);box-shadow:0 12px 34px rgba(0,0,0,.55);color:#f3ead8;font-family:var(--f-ui);animation:fsIn .3s ease}
+.nstep[hidden]{display:none}
+.nstep .ns-steps{display:flex;align-items:center;gap:6px;margin:0 28px 10px 0;font:650 12px var(--f-ui);color:#8f8676}
+.nstep .ns-steps i{flex:1;height:1px;background:#3a352b}
+.nstep .ns-steps span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.nstep .ns-steps b{display:inline-grid;place-items:center;width:19px;height:19px;border-radius:50%;border:1px solid #4a4334;font:750 11px var(--f-ui)}
+.nstep .ns-steps .done{color:#d8b67a}.nstep .ns-steps .done b{background:#d8b67a;border-color:#d8b67a;color:#14110c}
+.nstep .ns-steps .now{color:#f3ead8}.nstep .ns-steps .now b{border-color:#d8b67a;color:#d8b67a}
+.nstep h3{margin:0 0 4px;font:800 18px/1.3 var(--f-ui)}
+.nstep p{margin:0 0 12px;font:500 13.5px/1.5 var(--f-ui);color:#b9b0a0}
+.nstep .ns-go{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:50px;border:0;border-radius:14px;background:#d8b67a;color:#14110c;font:800 16px var(--f-ui);cursor:pointer}
+.nstep .ns-go svg{width:20px;height:20px}
+.nstep .ns-alt{display:block;margin:10px auto 0;background:none;border:0;color:#d8b67a;font:650 13.5px var(--f-ui);text-decoration:underline;cursor:pointer}
+.nstep .ns-x{position:absolute;top:8px;right:8px;width:34px;height:34px;border:0;background:none;color:#8f8676;font-size:18px;cursor:pointer}
+body.nstepon .findsong{display:none!important}
+body.ysopen .nstep,body.annon .nstep,body.pinning .nstep{display:none!important}
 </style>
+<div class="nstep" id="nStep" hidden role="dialog" aria-live="polite"><button class="ns-x" id="nsX" aria-label="닫기">✕</button>
+  <div class="ns-steps"><span id="ns1"><b>1</b>악보</span><i></i><span id="ns2"><b>2</b>노래</span><i></i><span id="ns3"><b>3</b>맞추기</span></div>
+  <h3 id="nsT"></h3><p id="nsS"></p><button class="ns-go" id="nsGo"></button><button class="ns-alt" id="nsAlt" hidden></button></div>
 <button class="findsong" id="findSong" hidden><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8C5.8 19 12 19 12 19s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8zM10 15V9l5.2 3z"/></svg>유튜브에서 노래 찾기</button>
 <script>
 (function(){const b=$('findSong');b.onclick=()=>{try{openSearch()}catch(e){}};
@@ -5387,6 +5425,36 @@ body.ysopen .findsong,body.annon .findsong{display:none!important}
     if(show){const f=foot();const top=f?f.getBoundingClientRect().top:innerHeight-180;b.style.bottom=Math.max(16,innerHeight-top+16)+'px'}
     if(b.hidden===show)b.hidden=!show}
   setInterval(tick,400);addEventListener('resize',tick)})();
+
+/* 3.24 지금 할 일 하나: ① 악보 ✓ → ② 노래 붙이기 → ③ 맞추기. 다른 창(맞추기·검색·안내)이 떠 있으면 비켜요 */
+(function(){const $=id=>document.getElementById(id),el=$('nStep');if(!el)return;
+  const YT='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8C5.8 19 12 19 12 19s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8zM10 15V9l5.2 3z"/></svg>';
+  let shut='',doneAt=0,doneKey='',stage='';
+  const key=()=>{try{return (S.name||'')+':'+S.measures.length}catch(e){return ''}};
+  const vis=id=>{const e=$(id);return !!(e&&!e.hidden&&e.getClientRects().length>0)};
+  function busy(){return vis('ytSearch')||vis('syncAsk')||vis('coach')||vis('pinBar')||vis('syncPop')||vis('tapOv')||vis('proOv')||vis('libOv')||vis('moreSheet')||!!document.querySelector('#guideSl:not([hidden])')||(typeof transport!=='undefined'&&transport.playing&&stage!=='done')}
+  function mark(n){['ns1','ns2','ns3'].forEach((id,i)=>{const e=$(id);e.className=i+1<n?'done':i+1===n?'now':''})}
+  function show(st){stage=st;const go=$('nsGo'),alt=$('nsAlt');
+    if(st==='song'){mark(2);setTxt($('nsT'),'노래를 붙여요');setTxt($('nsS'),'연습할 노래를 유튜브에서 고르면, 악보가 노래를 따라 넘어가요.');
+      go.innerHTML=YT+'<span>유튜브에서 노래 찾기</span>';go.onclick=()=>{try{openSearch()}catch(e){}};alt.hidden=false;setTxt(alt,(typeof isPhoneUI==='function'&&isPhoneUI())?'내 폰에 있는 음원 파일 열기':'내 컴퓨터의 음원 파일 열기');alt.onclick=()=>{try{$('audioFile').click()}catch(e){}}}
+    else if(st==='fit'){mark(3);setTxt($('nsT'),'노래에 악보를 맞춰요');setTxt($('nsS'),'노래가 나오면, 지금 들리는 마디를 악보에서 톡 누르기만 하면 돼요.');
+      go.innerHTML='<span>맞추기 시작</span>';go.onclick=()=>{hide();try{pinStart()}catch(e){}};alt.hidden=true}
+    else if(st==='done'){mark(4);setTxt($('nsT'),'준비 끝! 같이 연주해요');setTxt($('nsS'),'▶를 누르면 악보가 노래를 따라가요. 어긋나면 그때 들리는 마디를 악보에서 톡 누르면 다시 맞춰져요.');
+      go.innerHTML='<span>좋아요</span>';go.onclick=()=>{shut=key();hide()};alt.hidden=true}
+    place();el.hidden=false;document.body.classList.add('nstepon')}
+  // just above the player at the bottom (where the thumb is), never over the top bar
+  function place(){const d=document.querySelector('footer.dock');const top=d&&d.offsetParent!==null?d.getBoundingClientRect().top:innerHeight-180;setVar(el,'bottom',Math.max(12,Math.round(innerHeight-top+12))+'px')}
+  function hide(){if(!el.hidden)el.hidden=true;document.body.classList.remove('nstepon')}
+  $('nsX').onclick=()=>{shut=key();hide()};
+  function tick(){let want='';const k=key();
+    try{if(!S.measures.length||!$('welcome').hidden||shut===k){hide();stage='';return}}catch(e){hide();return}
+    const b=busy();
+    try{if(!hasAudio())want='song';else if(!P.synced)want='fit';
+      else if(stage==='fit'||stage==='done'||doneKey===k){if(doneKey!==k){doneKey=k;doneAt=b?0:Date.now()}want=doneKey===k&&Date.now()-doneAt<6000?'done':''}}catch(e){want=''}
+    if(!want){hide();if(stage!=='fit')stage='';return}
+    if(b){hide();if(want!=='done')stage=want;return}
+    if(want!==stage||el.hidden)show(want);else place()}
+  setInterval(tick,500);addEventListener('resize',tick)})();
 </script>
 <style>
 /* 2.78 사용법: six pictures to swipe through */
