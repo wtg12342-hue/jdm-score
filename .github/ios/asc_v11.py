@@ -160,6 +160,13 @@ if STEP != "submit":
     print("\nPREPARED (not submitted)"); sys.exit(0)
 
 step("submit")
+gid = sub["relationships"]["group"]["data"]["id"] if sub.get("relationships", {}).get("group", {}).get("data") else None
+if not gid:
+    for g in groups:
+        if any(x["id"] == sub["id"] for x in call("GET", f"/subscriptionGroups/{g['id']}/subscriptions", params={"limit": 50})["data"]): gid = g["id"]
+r = call("POST", "/subscriptionGroupSubmissions", {"data": {"type": "subscriptionGroupSubmissions",
+         "relationships": {"subscriptionGroup": rel("subscriptionGroups", gid)}}}, soft=True)
+print("  subscription group sent with this version" if r else "  subscription group: see error above")
 if sub["attributes"]["state"] in ("READY_TO_SUBMIT", "DEVELOPER_ACTION_NEEDED", "REJECTED"):
     r = call("POST", "/subscriptionSubmissions", {"data": {"type": "subscriptionSubmissions",
              "relationships": {"subscription": rel("subscriptions", sub["id"])}}}, soft=True)
