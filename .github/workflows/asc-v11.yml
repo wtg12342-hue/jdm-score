@@ -18,6 +18,6 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: printf '%s\n' "$ASC_KEY_P8" > /tmp/key.p8 && echo "KEY=/tmp/key.p8" >> $GITHUB_ENV
       - run: pip install -q pyjwt cryptography requests
-      - run: STEP=$(cat .github/ios/v11-step) python3 .github/ios/asc_v11.py
+      - run: STEP=$(cat .github/ios/v11-step) BUILD_NO=23 python3 .github/ios/asc_v11.py
       - if: always()
         run: rm -f /tmp/key.p8
