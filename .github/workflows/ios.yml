@@ -14,7 +14,7 @@ permissions:
 jobs:
   build:
     if: github.event_name != 'workflow_dispatch' || !inputs.upload
-    runs-on: macos-26
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: pick the newest Xcode
@@ -48,7 +48,7 @@ jobs:
   # ---- 서명 + 아카이브 + TestFlight 업로드 (Actions 탭 → ios → Run workflow 에서만) ----
   testflight:
     if: github.event_name == 'workflow_dispatch' && inputs.upload
-    runs-on: macos-26
+    runs-on: macos-15-intel
     env:
       TEAM_ID: Y77VBBPT56
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
