@@ -31,6 +31,21 @@ functions.http('app', async (req, res) => {
 
 const fail = (code, msg) => Object.assign(new Error(msg), { code });
 
+/* 결제 장부 (ledger): 결제·해지·환불이 생길 때마다 한 줄씩 영구 기록. 지우거나 고칠 수 없어요(규칙: 관리자 읽기만).
+   카드번호 같은 결제수단 정보는 절대 저장하지 않아요 (그건 결제 회사만 보관). */
+const STATE = { 4: '결제 완료', 8: '요청 취소', 32: '요청 취소', 9: '승인 취소(환불)', 64: '승인 취소(환불)', 70: '부분 취소', 71: '부분 취소', 99: '결제 실패' };
+async function emailOf(uid) { try { return (await admin.auth().getUser(uid)).email || '' } catch (e) { return '' } }
+async function ledger(id, entry) {
+  try { await db.collection('ledger').doc(id.replace(/[^\w-]/g, '_').slice(0, 140)).create({ ...entry, at: admin.firestore.FieldValue.serverTimestamp(), t: Date.now() }) }
+  catch (e) { if (e.code !== 6) console.error('ledger write', e.message) }   // 6 = 이미 있음 (같은 통보 두 번)
+}
+function payRow(f, uid, email, verified) {
+  const st = Number(f.pay_state);
+  return { source: 'payapp', uid, email, state: st, stateName: STATE[st] || ('상태 ' + st), verified,
+    price: Number(f.price || f.goodprice || 0), goodname: String(f.goodname || ''), mul_no: String(f.mul_no || ''), rebill_no: String(f.rebill_no || ''),
+    pay_type: String(f.pay_type || ''), pay_date: String(f.pay_date || f.reqdate || ''), card_name: String(f.card_name || '') };
+}
+
 async function feedback(f) {
   const V = k => String(f[k] || '').trim();
   console.log('payapp notice', 'state', f.pay_state, 'fields', Object.keys(f).sort().join(','));
@@ -42,6 +57,8 @@ async function feedback(f) {
   if (Number(f.pay_state) === 1 && !linkOk && !hashOk) return 'SUCCESS';   // 결제 요청 생성 알림: 아무것도 쓰지 않음
   if (!linkOk && !hashOk) {   // 증명 없는 결제 통보: Pro는 열지 않고, 손님 결제가 실패 처리되지 않게 SUCCESS만 돌려줌 (기록 남겨서 확인)
     console.error('NO PROOF notice', JSON.stringify({ st: f.pay_state, var1: f.var1, mul_no: f.mul_no, rebill_no: f.rebill_no, price: f.price || f.goodprice }));
+    const u0 = UID_RE.test(String(f.var1 || '')) ? String(f.var1) : '';
+    await ledger(`payapp_${f.mul_no || f.rebill_no || Date.now()}_${f.pay_state}_unverified`, payRow(f, u0, u0 ? await emailOf(u0) : '', false));
     return 'SUCCESS';
   }
   const uid = String(f.var1 || '');
@@ -49,6 +66,7 @@ async function feedback(f) {
   const st = Number(f.pay_state), price = Number(f.price || f.goodprice || 0);
   const ref = db.doc(`users/${uid}/billing/pro`);
   if (st === 1) return 'SUCCESS';                       // 결제 요청 생성
+  if (STATE[st]) await ledger(`payapp_${f.mul_no || f.rebill_no}_${st}`, payRow(f, uid, await emailOf(uid), true));
   if (st === 4) {                                        // 결제 완료 (첫 결제·매달 결제)
     if (price !== PRICE) throw fail(400, 'bad price ' + price);
     await db.runTransaction(async t => {
@@ -80,5 +98,7 @@ async function cancel(req) {
   const r = Object.fromEntries(new URLSearchParams(await (await fetch('https://api.payapp.kr/oapi/apiLoad.html', { method: 'POST', body })).text()));
   if (r.state !== '1') return { ok: false, error: r.errorMessage || 'payapp' };
   await ref.update({ canceled: true, updated: Date.now() });
+  await ledger(`payapp_${cur.rebill_no}_usercancel_${Date.now()}`, { source: 'payapp', uid, email: await emailOf(uid), state: 0, stateName: '구독 해지(앱에서)', verified: true,
+    price: 0, mul_no: '', rebill_no: cur.rebill_no, until: cur.until });
   return { ok: true, until: cur.until };
 }
