@@ -56,6 +56,10 @@ code{background:#0f0e0c;border:1px solid var(--line);padding:4px 8px;border-radi
     <div class="c"><small>이번 달 환불·취소</small><b id="kRef">0원</b></div>
     <div class="c"><small>전체 누적 결제</small><b id="kAll">0원</b><small id="kAllN"></small></div>
   </div>
+  <h2>학생 Pro 주기 <span class="mut" style="font-size:12px;font-weight:400">(무료 · 기간 없음 · 언제든 취소)</span></h2>
+  <div class="box" style="margin-top:0"><div class="row" style="flex-wrap:nowrap"><input id="gEmail" type="email" placeholder="학생이 가입한 이메일" style="flex:2;margin:0"><input id="gNote" placeholder="메모 (학생 이름)" style="flex:1;margin:0"><button class="gold" id="gGo" style="flex:none">Pro 주기</button></div>
+  <p class="note" id="gMsg">학생이 먼저 앱이나 웹에서 이 이메일(또는 구글·애플)로 가입해 있어야 해요. 주면 웹·아이폰·갤럭시 어디서든 그 계정으로 로그인하면 Pro가 열려요.</p></div>
+  <div class="tw" style="margin-top:10px"><table><thead><tr><th>학생</th><th>이메일</th><th>상태</th><th>준 날</th><th></th></tr></thead><tbody id="gifts"></tbody></table></div>
   <h2>구독자</h2>
   <div class="tw"><table><thead><tr><th>이메일</th><th>상태</th><th>이용 기간(까지)</th><th>결제 횟수</th><th>정기결제 번호</th><th>계정 번호</th></tr></thead><tbody id="subs"></tbody></table></div>
   <h2>결제 장부 <span class="mut" style="font-size:12px;font-weight:400">(최근 1,000건 · 지울 수 없는 기록)</span></h2>
@@ -106,12 +110,22 @@ async function load(){stats();
     if([9,64,70,71].includes(r.state)){all-=amt;if(r.t>=m0)ref+=amt}}
   $('kMon').textContent=won(mon);$('kMonN').textContent=monN+'건';$('kRef').textContent=won(ref);$('kAll').textContent=won(all);$('kAllN').textContent=allN+'건';
   const bs=await Fs.getDocs(Fs.collectionGroup(db,'billing'));let act=0;const subs=[];
-  bs.forEach(d=>{const b=d.data(),uid=d.ref.parent.parent.id;const live=b.active&&b.until>now;if(live)act++;
+  const gifts=[];bs.forEach(d=>{const b=d.data(),uid=d.ref.parent.parent.id;if(b.kind==='gift'){gifts.push({uid,...b});return}const live=b.active&&b.until>now;if(live)act++;
     subs.push({uid,email:email[uid]||'',st:live?(b.canceled?'해지 예정':'이용 중'):'만료',live,canceled:b.canceled,until:b.until,n:(b.mul||[]).length,rb:b.rebill_no||''})});
   subs.sort((a,b)=>(b.live-a.live)||((b.until||0)-(a.until||0)));$('kAct').textContent=act+'명';
   $('subs').innerHTML=subs.map(s=>`<tr><td>${esc(s.email)||'<span class=mut>(알 수 없음)</span>'}</td><td class="${s.live?(s.canceled?'':'ok'):'mut'}">${s.st}</td><td>${ymd(s.until)}</td><td>${s.n}</td><td class=mut>${esc(s.rb)}</td><td class=mut>${esc(s.uid)}</td></tr>`).join('')||'<tr><td colspan=6 class=mut>아직 구독자가 없어요</td></tr>';
+  gifts.sort((a,b)=>(b.active-a.active)||(b.at-a.at));
+  $('gifts').innerHTML=gifts.map(g=>`<tr><td>${esc(g.note)}</td><td>${esc(g.email)}</td><td class="${g.active?'ok':'mut'}">${g.active?'Pro 이용 중':'취소됨'}</td><td>${ymd(g.at)}</td><td>${g.active?`<button data-off="${esc(g.uid)}">취소</button>`:`<button data-on="${esc(g.uid)}">다시 주기</button>`}</td></tr>`).join('')||'<tr><td colspan=5 class=mut>아직 Pro를 준 학생이 없어요</td></tr>';
   $('led').innerHTML=rows.map(r=>`<tr><td>${ymd(r.t)}</td><td>${esc(r.email)}</td><td class="${r.state===4?'ok':[9,64,70,71,99].includes(r.state)?'no':''}">${esc(r.stateName)}</td><td>${r.price?won(r.price):''}</td><td>${esc(PT[r.pay_type]||r.pay_type||'')}${r.card_name?' · '+esc(r.card_name):''}</td><td class=mut>${esc(r.mul_no||r.rebill_no)}</td><td>${r.verified?'<span class=ok>✓</span>':'<span class=no>확인 필요</span>'}</td></tr>`).join('')||'<tr><td colspan=7 class=mut>아직 기록이 없어요</td></tr>';
 }
+async function gift(body){const tok=await auth.currentUser.getIdToken();
+  const r=await (await fetch('https://asia-northeast3-jdm-score-778b3.cloudfunctions.net/jdmpay/admin/gift',{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify(body)})).json();return r}
+const GE={'no-user':'이 이메일로 가입한 계정이 없어요. 학생이 먼저 가입해야 해요.','already-paid':'이 학생은 이미 결제한 구독이 있어요.','not-admin':'관리자만 할 수 있어요.','not-gift':'선물한 Pro가 아니에요.'};
+$('gGo').onclick=async()=>{const email=$('gEmail').value.trim();if(!email)return;$('gGo').disabled=true;$('gMsg').textContent='주는 중…';
+  try{const r=await gift({email,note:$('gNote').value.trim(),on:true});$('gMsg').innerHTML=r.ok?'<span class=ok>✓ '+esc(r.email)+' 에게 Pro를 줬어요.</span> 학생이 로그인하면 바로 열려요.':'<span class=no>'+(GE[r.error]||r.error)+'</span>';if(r.ok){$('gEmail').value='';$('gNote').value='';load()}}
+  catch(e){$('gMsg').innerHTML='<span class=no>연결이 안 돼요. 다시 눌러 주세요.</span>'}finally{$('gGo').disabled=false}};
+$('gifts').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const on=!!b.dataset.on,uid=b.dataset.on||b.dataset.off;
+  if(!on&&!confirm('이 학생의 Pro를 취소할까요?'))return;b.disabled=true;try{const r=await gift({uid,on});if(!r.ok)alert(GE[r.error]||r.error);load()}catch(_){b.disabled=false}};
 $('csv').onclick=()=>{const H=['날짜','이메일','계정번호','내용','금액','결제수단','카드사','결제번호','정기결제번호','확인됨','결제사'];
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   const L=[H.map(q).join(',')].concat(rows.map(r=>[ymd(r.t),r.email,r.uid,r.stateName,r.price||0,PT[r.pay_type]||r.pay_type||'',r.card_name||'',r.mul_no,r.rebill_no,r.verified?'예':'아니오',r.source].map(q).join(',')));

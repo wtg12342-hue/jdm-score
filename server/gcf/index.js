@@ -23,6 +23,7 @@ functions.http('app', async (req, res) => {
     if (req.path === '/cancel' && req.method === 'POST') return res.json(await cancel(req));
     if (req.path === '/ev' && req.method === 'POST') { await ev(req.body); return res.status(204).send(''); }
     if (req.path === '/admin/summary' && req.method === 'GET') return res.json(await adminSummary(req));
+    if (req.path === '/admin/gift' && req.method === 'POST') return res.json(await adminGift(req));
     return res.send('JDM Pro server OK');
   } catch (e) {
     console.error(e);
@@ -127,6 +128,24 @@ async function ev(b) {
     if (!gs.exists) { upd.newdev = inc(1); await g.set({ p, first: day, last: day }) } else await g.set({ p, last: day }, { merge: true });
   }
   if (Object.keys(upd).length) await db.doc(`stats/${day}`).set({ day, ...upd }, { merge: true });
+}
+/* 학생 Pro 선물: 관리자가 이메일로 계정을 찾아 Pro를 켜거나 끔. 장부에 한 줄 남김 */
+async function adminUid(req) {
+  const tok = String(req.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  let uid; try { uid = (await admin.auth().verifyIdToken(tok)).uid } catch (e) { return null }
+  return (await db.doc(`admins/${uid}`).get()).exists ? uid : null;
+}
+async function adminGift(req) {
+  const by = await adminUid(req); if (!by) return { ok: false, error: 'not-admin' };
+  const b = req.body || {}; const email = String(b.email || '').trim().toLowerCase(); const on = b.on !== false;
+  let u; try { u = b.uid && UID_RE.test(b.uid) ? await admin.auth().getUser(b.uid) : await admin.auth().getUserByEmail(email) } catch (e) { return { ok: false, error: 'no-user' } }
+  const ref = db.doc(`users/${u.uid}/billing/pro`); const cur = (await ref.get()).data() || null;
+  if (on && cur && cur.active && cur.until > Date.now() && cur.kind !== 'gift') return { ok: false, error: 'already-paid' };
+  if (!on && !(cur && cur.kind === 'gift')) return { ok: false, error: 'not-gift' };
+  const note = String(b.note || '').slice(0, 40);
+  await ref.set(on ? { active: true, kind: 'gift', until: 4102444800000, note, email: u.email || '', by, at: Date.now() } : { active: false, kind: 'gift', until: 0, note: cur.note || '', email: u.email || '', by, at: Date.now() });
+  await ledger(`gift_${u.uid}_${Date.now()}`, { source: 'gift', uid: u.uid, email: u.email || '', state: on ? 1 : 0, stateName: on ? '학생 Pro 선물' : '학생 Pro 취소', price: 0, goodname: note, by, verified: true });
+  return { ok: true, uid: u.uid, email: u.email || '' };
 }
 async function adminSummary(req) {
   const tok = String(req.get('Authorization') || '').replace(/^Bearer\s+/i, '');
