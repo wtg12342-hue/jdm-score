@@ -21,10 +21,13 @@ functions.http('app', async (req, res) => {
   try {
     if (req.path === '/payapp' && req.method === 'POST') return res.status(200).send(await feedback(req.body || {}));
     if (req.path === '/cancel' && req.method === 'POST') return res.json(await cancel(req));
+    if (req.path === '/ev' && req.method === 'POST') { await ev(req.body); return res.status(204).send(''); }
+    if (req.path === '/admin/summary' && req.method === 'GET') return res.json(await adminSummary(req));
     return res.send('JDM Pro server OK');
   } catch (e) {
     console.error(e);
     if (req.path === '/payapp') return res.status(e.code || 500).send('FAIL');
+    if (req.path === '/ev') return res.status(204).send('');
     return res.status(500).json({ ok: false, error: String(e.message || e) });
   }
 });
@@ -101,4 +104,37 @@ async function cancel(req) {
   await ledger(`payapp_${cur.rebill_no}_usercancel_${Date.now()}`, { source: 'payapp', uid, email: await emailOf(uid), state: 0, stateName: '구독 해지(앱에서)', verified: true,
     price: 0, mul_no: '', rebill_no: cur.rebill_no, until: cur.until });
   return { ok: true, until: cur.until };
+}
+
+/* 익명 이용 통계: 기기마다 무작위 번호 하나(이름·이메일·위치 없음). 날짜별 숫자만 올려요.
+   stats/{날짜} : 들어온 기기 수(웹·아이폰·갤럭시), 악보 열기·노래 붙이기·맞추기·저장·보내기 횟수
+   devices/{번호} : 처음·마지막으로 온 날 (7일·30일 기기 수 세기용)  */
+const EVK = ['visit', 'open', 'song', 'sync', 'save', 'share'];
+async function ev(b) {
+  if (typeof b === 'string') { try { b = JSON.parse(b) } catch (e) { return } }
+  if (Buffer.isBuffer(b)) { try { b = JSON.parse(b.toString('utf8')) } catch (e) { return } }
+  if (!b || typeof b !== 'object') return;
+  const d = String(b.d || ''); if (!/^[a-z0-9]{16}$/.test(d)) return;
+  const p = ['web', 'ios', 'android'].includes(b.p) ? b.p : 'web';
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const inc = admin.firestore.FieldValue.increment, upd = {};
+  for (const k of EVK) { const n = Math.min(50, Math.max(0, parseInt((b.c || {})[k]) || 0)); if (n) upd['c_' + k] = inc(n) }
+  let first = false;
+  try { await db.doc(`stats/${day}/dev/${d}`).create({ p, t: Date.now() }); first = true } catch (e) { if (e.code !== 6) throw e }
+  if (first) {
+    upd.devices = inc(1); upd['dev_' + p] = inc(1);
+    const g = db.doc(`devices/${d}`), gs = await g.get();
+    if (!gs.exists) { upd.newdev = inc(1); await g.set({ p, first: day, last: day }) } else await g.set({ p, last: day }, { merge: true });
+  }
+  if (Object.keys(upd).length) await db.doc(`stats/${day}`).set({ day, ...upd }, { merge: true });
+}
+async function adminSummary(req) {
+  const tok = String(req.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  let uid; try { uid = (await admin.auth().verifyIdToken(tok)).uid } catch (e) { return { ok: false, error: 'login-required' } }
+  if (!(await db.doc(`admins/${uid}`).get()).exists) return { ok: false, error: 'not-admin' };
+  let users = 0, verifiedPw = 0; const by = {}; let pt;
+  do { const r = await admin.auth().listUsers(1000, pt);
+    for (const u of r.users) { users++; const pr = ((u.providerData || [])[0] || {}).providerId || 'unknown'; by[pr] = (by[pr] || 0) + 1; if (pr === 'password' && u.emailVerified) verifiedPw++ }
+    pt = r.pageToken } while (pt);
+  return { ok: true, users, byProvider: by, verifiedEmail: verifiedPw };
 }

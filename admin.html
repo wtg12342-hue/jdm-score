@@ -41,7 +41,16 @@ code{background:#0f0e0c;border:1px solid var(--line);padding:4px 8px;border-radi
 </div>
 
 <div id="dash" hidden>
-  <div class="cards">
+  <h2 style="margin-top:20px">이용 통계 <span class="mut" style="font-size:12px;font-weight:400">(익명 · 기기 수 기준)</span></h2>
+  <div class="cards" style="margin-top:0">
+    <div class="c"><small>오늘 들어온 기기</small><b id="sToday">-</b><small id="sTodayP"></small></div>
+    <div class="c"><small>최근 7일 기기</small><b id="s7">-</b></div>
+    <div class="c"><small>최근 30일 기기</small><b id="s30">-</b></div>
+    <div class="c"><small>가입한 계정</small><b id="sUsers">-</b><small id="sUsersP"></small></div>
+  </div>
+  <div class="tw" style="margin-top:12px"><table><thead><tr><th>날짜</th><th>기기</th><th>웹</th><th>아이폰</th><th>갤럭시</th><th>처음 온 기기</th><th>악보 열기</th><th>노래 붙이기</th><th>맞추기 완료</th><th>곡 저장</th><th>학생에게 보내기</th></tr></thead><tbody id="daily"></tbody></table></div>
+  <h2>구독</h2>
+  <div class="cards" style="margin-top:0">
     <div class="c"><small>지금 이용 중인 웹 구독자</small><b id="kAct">0</b></div>
     <div class="c"><small>이번 달 결제</small><b id="kMon">0원</b><small id="kMonN"></small></div>
     <div class="c"><small>이번 달 환불·취소</small><b id="kRef">0원</b></div>
@@ -78,7 +87,15 @@ Au.onAuthStateChanged(auth,async u=>{
   if(!ok){$('uid').textContent=u.uid;show('deny',true);return}
   show('dash',true);show('csv',true);await load();
 });
-async function load(){
+async function stats(){
+  const kst=new Date(Date.now()+9*3600e3),day=n=>new Date(kst.getTime()-n*864e5).toISOString().slice(0,10);
+  try{const q=await Fs.getDocs(Fs.query(Fs.collection(db,'stats'),Fs.orderBy('day','desc'),Fs.limit(30)));const L=q.docs.map(d=>d.data());
+    const t=L.find(x=>x.day===day(0))||{};$('sToday').textContent=(t.devices||0)+'대';$('sTodayP').textContent=`웹 ${t.dev_web||0} · 아이폰 ${t.dev_ios||0} · 갤럭시 ${t.dev_android||0}`;
+    $('daily').innerHTML=L.map(x=>`<tr><td>${x.day}</td><td><b>${x.devices||0}</b></td><td>${x.dev_web||0}</td><td>${x.dev_ios||0}</td><td>${x.dev_android||0}</td><td>${x.newdev||0}</td><td>${x.c_open||0}</td><td>${x.c_song||0}</td><td>${x.c_sync||0}</td><td>${x.c_save||0}</td><td>${x.c_share||0}</td></tr>`).join('')||'<tr><td colspan=11 class=mut>아직 기록이 없어요 (오늘부터 쌓여요)</td></tr>'}catch(e){console.warn(e)}
+  for(const [id,n] of [['s7',6],['s30',29]]){try{const c=await Fs.getCountFromServer(Fs.query(Fs.collection(db,'devices'),Fs.where('last','>=',day(n))));$(id).textContent=c.data().count+'대'}catch(e){console.warn(e)}}
+  try{const tok=await auth.currentUser.getIdToken();const r=await (await fetch('https://asia-northeast3-jdm-score-778b3.cloudfunctions.net/jdmpay/admin/summary',{headers:{Authorization:'Bearer '+tok}})).json();
+    if(r.ok){$('sUsers').textContent=r.users+'명';const b=r.byProvider||{};$('sUsersP').textContent=`구글 ${b['google.com']||0} · 애플 ${b['apple.com']||0} · 이메일 ${b.password||0}`}}catch(e){console.warn(e)}}
+async function load(){stats();
   const ls=await Fs.getDocs(Fs.query(Fs.collection(db,'ledger'),Fs.orderBy('t','desc'),Fs.limit(1000)));
   rows=ls.docs.map(d=>({id:d.id,...d.data()}));
   const email={};rows.forEach(r=>{if(r.uid&&r.email&&!email[r.uid])email[r.uid]=r.email});
