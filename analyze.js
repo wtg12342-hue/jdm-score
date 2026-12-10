@@ -1,3 +1,4 @@
+/* © 2025–2026 JDM 드럼 스튜디오 (장세형). All rights reserved. Unauthorized copying, modification, distribution or sale is prohibited. 무단 복제·배포·판매 금지. */
 /* Score page analysis for scanned or exported drum sheet music.
    prepPage(canvas)   -> {canvas}  whitened, deskewed copy
    findStaves(canvas) -> {sp, staves:[{top,bot,x0,x1,bars:[x...], at(x)->{t,b}}]}

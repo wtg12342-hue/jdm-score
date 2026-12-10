@@ -1,3 +1,4 @@
+/* © 2025–2026 JDM 드럼 스튜디오 (장세형). All rights reserved. Unauthorized copying, modification, distribution or sale is prohibited. 무단 복제·배포·판매 금지. */
 /* Tempo and first-beat estimation.
    Tempo.fromBuffer(AudioBuffer)            -> {bpm, firstBeat, conf}
    Tempo.fromSeries({t:[], f:[], r:[]})     -> same, from live onset measurements (t = media seconds)

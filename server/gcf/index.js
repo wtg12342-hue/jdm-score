@@ -1,3 +1,4 @@
+/* © 2025–2026 JDM 드럼 스튜디오 (장세형). All rights reserved. Unauthorized copying, modification, distribution or sale is prohibited. 무단 복제·배포·판매 금지. */
 /* JDM Pro 웹 구독 서버 (Google Cloud Functions, 같은 Firebase 프로젝트 안. 키 파일 없이 프로젝트 권한으로 Firestore에 써요)
    POST /payapp : 페이앱 결제 결과 통보(feedbackurl)  →  users/{uid}/billing/pro 에 "언제까지 Pro"
    POST /cancel : 앱의 '구독 해지' (로그인 토큰으로 본인 확인 후 페이앱 정기결제 해지)
