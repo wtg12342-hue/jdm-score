@@ -6,8 +6,8 @@ android {
         applicationId 'kr.jdmdrum.score'
         minSdkVersion 24
         targetSdk 36
-        versionCode 17
-        versionName '1.1.1'
+        versionCode 18
+        versionName '1.1.2'
     }
     lint { abortOnError false; checkReleaseBuilds false }
 }
