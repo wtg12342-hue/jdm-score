@@ -307,7 +307,7 @@ function findStaves(c,_boost){
       const otherTop=hit(...L,...top)||hit(...R,...top),otherBot=hit(...L,...bot)||hit(...R,...bot);
       // a stem has its notehead at one end only; a barline crowded by notes is touched at both ends
       (s.tdbg=s.tdbg||[]).push([q.a,upStem,downStem,otherTop,otherBot]);return (upStem&&!otherTop)||(downStem&&!otherBot)};
-    const bars=[];runs0.filter(q=>q.b-q.a>=2&&!(global.__touch&&touches(q))).forEach(q=>{const L=bars[bars.length-1];if(L&&q.a-L.b<=sp*0.9)L.b=q.b;else bars.push({a:q.a,b:q.b})});
+    const bars=[];runs0.filter(q=>q.b-q.a>=2&&!(!global.__touchOld&&touches(q))).forEach(q=>{const L=bars[bars.length-1];if(L&&q.a-L.b<=sp*0.9)L.b=q.b;else bars.push({a:q.a,b:q.b})});
     let bx=bars.filter(q=>q.b-q.a>=2&&q.b-q.a<=sp*1.6).map(q=>(q.a+q.b)/2);
     bx=bx.filter(x=>x>s.x0+sp*3.8&&x<s.x1-sp*1.2); // (nothing that close to the clef is a barline: a time signature digit can look like one)
     // a time signature printed right after a barline in the middle of a line (6/4 -> 4/4): the two stacked 4s make one
