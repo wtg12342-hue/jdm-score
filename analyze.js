@@ -272,7 +272,10 @@ function findStaves(c,_boost){
       if(y0<T-sp*0.6&&y1<=B+sp*0.6&&y0>T-sp*8){let L=0,R=0;for(const dy of [0,1,2,3]){const yy=y0+dy;if(yy<0||yy>=H)continue;
           let a=0;for(let xx=x+1;xx<W&&xx<x+sp*6;xx++){if(m[yy*W+xx])a++;else break}let b=0;for(let xx=x-1;xx>0&&xx>x-sp*6;xx--){if(m[yy*W+xx])b++;else break}R=Math.max(R,a);L=Math.max(L,b)}
         // (a bracket's rule is thin; a beam joining stems is thick)
-        const dir=R>=L?1:-1,thin=(()=>{let ok=0,n=0;for(let k=1.2;k<=2.4;k+=0.4){const xx=Math.round(x+dir*k*sp);let top=-1,bot=-1;for(let yy=y0-4;yy<=y0+Math.round(sp*0.8);yy++){if(yy>=0&&yy<H&&m[yy*W+xx]){if(top<0)top=yy;bot=yy}else if(top>=0)break}n++;if(top>=0&&bot-top+1<=Math.max(3,sp*0.28))ok++}return ok>=n-1})();
+        const dir=R>=L?1:-1,thin=(()=>{let ok=0,n=0;for(let k=1.2;k<=2.4;k+=0.4){const xx=Math.round(x+dir*k*sp);let top=-1,bot=-1;for(let yy=y0-4;yy<=y0+Math.round(sp*0.8);yy++){if(yy>=0&&yy<H&&m[yy*W+xx]){if(top<0)top=yy;bot=yy}else if(top>=0)break}n++;if(top>=0&&bot-top+1<=Math.max(3,sp*0.28)){
+              // (beams come in a stack - 16ths, 32nds - a second thick line right under the first; a bracket's rule is alone)
+              let second=false;if(!global.__hookStackOld){let gap=0;for(let yy=bot+1;yy<=bot+Math.round(sp*1.3);yy++){const d=yy>=0&&yy<H&&m[yy*W+xx];if(!d)gap++;else if(gap>=1){let t2=yy;while(t2<H&&m[t2*W+xx]&&t2-yy<sp)t2++;if(t2-yy>=2){second=true;break}}}}
+              if(!second)ok++}}return ok>=n-1})();
         if(Math.max(L,R)>=sp*2.5&&thin){y0=T;hooked=true}}
       if(y0<T-sp*0.6||y1>B+sp*0.6){why(x,'long',[y0-T,y1-B]);continue}
       // the same test on the full picture (the staff-line removal can cut a stem where it crosses a line):
@@ -941,8 +944,11 @@ function readTempo(c,staves,sp){
     let hasEq=false;for(let i=0;i<eq.length&&!hasEq;i++)for(let j=0;j<eq.length;j++){if(i===j)continue;const A=eq[i],B=eq[j];
       if(Math.abs(A.x0-B.x0)<h*0.4&&Math.abs(A.x1-B.x1)<h*0.4&&Math.abs(A.y0-B.y0)>h*0.15&&Math.abs(A.y0-B.y0)<h*0.8){hasEq=true;break}}
     dbg[dbg.length-1].eq=hasEq;dbg[dbg.length-1].bars=eq.length;if(!hasEq)continue;
-    let v=0,ok=true;for(const d of g){const dw=d.x1-d.x0+1,dh=d.y1-d.y0+1;const k=dw<dh*0.38?1:classify(m,W,d);if(k<0){ok=false;break}v=v*10+k}
-    if(!ok||v<30||v>260)continue;
+    const val=gg=>{let v=0;for(const d of gg){const dw=d.x1-d.x0+1,dh=d.y1-d.y0+1;const k=dw<dh*0.38?1:classify(m,W,d);if(k<0)return null;v=v*10+k}return v};
+    let v=val(g);
+    // (a bracket or letter printed right after the number - "=96 [Intro]" - joins the group: read the number without it)
+    if((v==null||v<30||v>260)&&g.length===3&&!global.__tempoTrimOld){const w=val(g.slice(0,2));if(w!=null&&w>=30&&w<=260)v=w}
+    if(v==null||v<30||v>260)continue;
     const dist=s0.top-gy1;if(!best||dist<best.dist)best={v,dist}}
   return best?best.v:null;
 }
