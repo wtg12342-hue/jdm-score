@@ -307,7 +307,7 @@ function findStaves(c,_boost){
       const otherTop=hit(...L,...top)||hit(...R,...top),otherBot=hit(...L,...bot)||hit(...R,...bot);
       // a stem has its notehead at one end only; a barline crowded by notes is touched at both ends
       (s.tdbg=s.tdbg||[]).push([q.a,upStem,downStem,otherTop,otherBot]);return (upStem&&!otherTop)||(downStem&&!otherBot)};
-    const bars=[];runs0.filter(q=>q.b-q.a>=2&&!(!global.__touchOld&&touches(q))).forEach(q=>{const L=bars[bars.length-1];if(L&&q.a-L.b<=sp*0.9)L.b=q.b;else bars.push({a:q.a,b:q.b})});
+    const bars=[];s.cand=[];runs0.filter(q=>{if(q.b-q.a<2)return false;if(!global.__touchOld&&touches(q)){if(q.b-q.a<=sp*1.6)s.cand.push((q.a+q.b)/2);return false}return true}).forEach(q=>{const L=bars[bars.length-1];if(L&&q.a-L.b<=sp*0.9)L.b=q.b;else bars.push({a:q.a,b:q.b})});
     let bx=bars.filter(q=>q.b-q.a>=2&&q.b-q.a<=sp*1.6).map(q=>(q.a+q.b)/2);
     bx=bx.filter(x=>x>s.x0+sp*3.8&&x<s.x1-sp*1.2); // (nothing that close to the clef is a barline: a time signature digit can look like one)
     // a time signature printed right after a barline in the middle of a line (6/4 -> 4/4): the two stacked 4s make one
@@ -345,6 +345,12 @@ function findStaves(c,_boost){
         edges.splice(drop,1);changed=true;break}}
     }
     s.bars=edges.slice(1,-1);
+    // (a stroke put aside as a note's stem, standing in a bar far wider than the others of the line where it splits that bar
+    // into two ordinary ones, is the barline after all: a note printed right against a barline makes it look like a stem)
+    if(!global.__candOld&&s.cand.length){s.cand=s.cand.filter(x=>x>s.x0+sp*3.8&&x<s.x1-sp*1.2&&!s.bars.some(b=>Math.abs(b-x)<sp*1.2));
+      for(let guard=0;guard<6;guard++){const E=[s.x0,...s.bars,s.x1],W2=[];for(let i=1;i<E.length;i++)W2.push(E[i]-E[i-1]);if(W2.length<2)break;const med=median([...W2].sort((a,b)=>a-b));let did=false;
+        for(let i=0;i<W2.length&&!did;i++){if(W2[i]<med*1.6)continue;let best=null;for(const x of s.cand){if(x<=E[i]||x>=E[i+1])continue;const l=x-E[i],r=E[i+1]-x;if(l<med*0.6||r<med*0.6)continue;const sc=Math.abs(l-r);if(!best||sc<best.sc)best={x,sc}}
+          if(best){s.bars.push(best.x);s.bars.sort((a,b)=>a-b);s.cand=s.cand.filter(x=>x!==best.x);did=true}}if(!did)break}}
     // repeat signs: two dots in the middle spaces right before (end) or after (start) a barline
     s.repStart=[];s.repEnd=[];
     {const box=(cx,cy,r)=>{let k=0,c=0;for(let y=Math.round(cy-r);y<=Math.round(cy+r);y++)for(let x=Math.round(cx-r);x<=Math.round(cx+r);x++){if(y<0||y>=H||x<0||x>=W)continue;c++;k+=m[y*W+x]}return c?k/c:0};
