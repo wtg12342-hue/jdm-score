@@ -718,6 +718,15 @@ function timeSigAt(m,W,H,s,xa,xb,loose){
       // weakly as '2 over 4' too, and turned a whole 4/4 song into 2/4)
       if([2,3,4,6].includes(t2)&&[4,8].includes(b2)&&(global.__tsWeakOld||Math.max(c1||0,c2||0)>=0.38)){top=t2;bot=b2}}
     if(global.__tsdbg)global.__tsdbg.push({u,d,top,bot});
+    // a 2 in some fonts reads as a 9: over a 4 or an 8, an upper number with a flat full-width foot (the base of a 2; a 9 ends in a
+    // narrow tail) is a 2
+    if((top<1||top===9)&&[4,8].includes(bot)&&!global.__twoOld){const onL=y=>{for(let l=0;l<5;l++)if(Math.abs(y-(q.t+g*l))<=lt+0.5)return true;return false};
+      let y0=1e9,y1=-1;for(let x=u[0];x<=u[1];x++)for(let y=Math.round(q.t-lt);y<=Math.round(q.t+2*g+lt);y++)if(y>=0&&y<H&&m[y*W+x]&&!onL(y)){if(y<y0)y0=y;if(y>y1)y1=y}
+      if(y1>y0){const h=y1-y0+1,w=u[1]-u[0]+1;let foot=0;for(let y=Math.round(y1-h*0.22);y<=y1;y++){if(onL(y))continue;let k=0;for(let x=u[0];x<=u[1];x++)if(m[y*W+x])k++;foot=Math.max(foot,k/w)}
+        // and a 2 is open on the left in its middle (a 9's loop closes there)
+        let leftMid=0;for(let y=Math.round(y0+h*0.45);y<=Math.round(y0+h*0.6);y++){if(onL(y))continue;for(let x=u[0];x<=Math.round(u[0]+w*0.3);x++)if(m[y*W+x])leftMid++}
+        if(global.__tsdbg)global.__tsdbg.push({two:[foot,leftMid,h,w]});
+        if(foot>=0.75&&leftMid<=w*0.25)top=2}}
     if(top<1||top>16||![1,2,4,8,16].includes(bot)){const c=commonTime(m,W,H,s,x0,x1,g,lt);if(c)return [c[0],c[1],x1,x0];
       // (loose: numbers we could not read. A digit has a stroke across it somewhere - the bar of a 4, the base of a 2 -
       // a barline pair is two separate upright strokes)
@@ -960,5 +969,5 @@ function readTempo(c,staves,sp){
 }
 
 // the whole module's text, so saved page readings are redone when any part of the reading changes
-global.ScoreScan={_src:String(scoreScanModule),prepPage,findStaves,readTempo,_readNumber:readNumber,_inkMask:inkMask,_readVolta:readVolta,_digit:digitShape,_components:components};
+global.ScoreScan={_src:String(scoreScanModule),prepPage,findStaves,readTempo,_timeSigAt:(...a)=>timeSigAt(...a),_readNumber:readNumber,_inkMask:inkMask,_readVolta:readVolta,_digit:digitShape,_components:components};
 })(window);
