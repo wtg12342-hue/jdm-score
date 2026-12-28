@@ -191,7 +191,14 @@ def builds():
     return b
 
 def status():
-    step("status"); version(); builds()
+    step("status"); v = version(); builds()
+    b = call("GET", f"/appStoreVersions/{v['id']}/build", soft=True); print("  attached build", b and b.get("data") and b["data"]["attributes"]["version"])
+    for l in call("GET", f"/appStoreVersions/{v['id']}/appStoreVersionLocalizations")["data"]:
+        for x in call("GET", f"/appStoreVersionLocalizations/{l['id']}/appScreenshotSets")["data"]:
+            print("  shots", l["attributes"]["locale"], x["attributes"]["screenshotDisplayType"], [(q["attributes"]["fileName"], (q["attributes"].get("assetDeliveryState") or {}).get("state")) for q in call("GET", f"/appScreenshotSets/{x['id']}/appScreenshots")["data"]])
+    for i in call("GET", f"/apps/{APP}/appInfos")["data"]:
+        print("  rating", i["attributes"].get("appStoreAgeRating"), i["attributes"].get("koreaAgeRating"), i["attributes"].get("state"))
+        for l in call("GET", f"/appInfos/{i['id']}/appInfoLocalizations")["data"]: print("  name", l["attributes"]["locale"], l["attributes"]["name"], "/", l["attributes"]["subtitle"], l["attributes"]["privacyPolicyUrl"])
     for x in call("GET", "/reviewSubmissions", params={"filter[app]": APP, "filter[platform]": "IOS"})["data"]: print("  review", x["attributes"]["state"], x["attributes"].get("submittedDate"))
 
 def submit():
