@@ -12,6 +12,8 @@ s, n = re.subn(r'<meta name="claude:search"[^>]*>\n', '', s); assert n == 1
 r('content="width=device-width,initial-scale=1"', 'content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"')
 cut('<link href="https://fonts.googleapis.com', '<style>', '')
 r('<style>\n', '<style>\n@font-face{font-family:Jua;src:url(jua.woff2) format("woff2");font-display:block}\n')
+# 앱은 전체 이용가라 방귀 소리 대신 작은북(소리와 그림은 art 안에 이미 바꿔 둠)
+r("['방귀','Fart','p300']", "['작은북','Snare drum','p300']"); r("'쪽!','뿡!'", "'쪽!','둥!'"); r("['뿡!','Toot!']", "['둥!','Boom!']")
 s = s.replace('"Noto Sans KR","Apple SD Gothic Neo"', '"Apple SD Gothic Neo"').replace('"Apple SD Gothic Neo","Noto Sans KR"', '"Apple SD Gothic Neo"')
 # 노치와 아래 막대를 피한다
 r(':root{color-scheme:light;', ':root{--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);color-scheme:light;')

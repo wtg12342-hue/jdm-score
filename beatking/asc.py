@@ -134,7 +134,6 @@ def age(iid=None):
         cur = ar["data"]["attributes"]; print("  before", cur)
         enums = ["alcoholTobaccoOrDrugUseOrReferences", "contests", "gamblingSimulated", "gunsOrOtherWeapons", "horrorOrFearThemes", "matureOrSuggestiveThemes", "medicalOrTreatmentInformation", "profanityOrCrudeHumor", "sexualContentGraphicAndNudity", "sexualContentOrNudity", "violenceCartoonOrFantasy", "violenceRealistic", "violenceRealisticProlongedGraphicOrSadistic"]
         new = {q: ("NONE" if q in enums else (True if q == "advertising" else False)) for q in cur if q in enums or q in ("advertising", "gambling", "lootBox", "unrestrictedWebAccess", "ageAssurance", "healthOrWellnessTopics", "messagingAndChat", "parentalControls", "userGeneratedContent", "datingAndRelationships", "sharedLocation", "socialMedia", "socialMediaAgeRestricted")}
-        if "profanityOrCrudeHumor" in new: new["profanityOrCrudeHumor"] = "INFREQUENT_OR_MILD"  # 방귀 소리 하나가 있어요
         print("  not answered here:", [q for q in cur if q not in new])
         r = patch("ageRatingDeclarations", ar["data"]["id"], new, soft=True)
         if r: print("  after", r["data"]["attributes"])
