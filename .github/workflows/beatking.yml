@@ -1,0 +1,54 @@
+name: beatking
+# 나는야 박자킹(iPhone 게임). beatking 가지에서만 돌아요. 드럼 악보 앱(main)과는 따로예요.
+on:
+  push:
+    branches: [beatking]
+    paths: ['beatking/step']
+permissions:
+  contents: write
+jobs:
+  pick:
+    runs-on: ubuntu-latest
+    outputs: { step: "${{ steps.s.outputs.step }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: echo "step=$(head -1 beatking/step)" >> $GITHUB_OUTPUT
+
+  asc:
+    needs: pick
+    if: contains(fromJSON('["setup","meta","submit","status"]'), needs.pick.outputs.step)
+    runs-on: ubuntu-latest
+    env: { ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}", ASC_ISSUER_ID: "${{ secrets.ASC_ISSUER_ID }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { ASC_KEY_P8: "${{ secrets.ASC_KEY_P8 }}" }
+        run: printf '%s\n' "$ASC_KEY_P8" > /tmp/key.p8 && echo "KEY=/tmp/key.p8" >> $GITHUB_ENV
+      - run: pip install -q pyjwt cryptography requests
+      - run: mkdir -p /tmp/out && set -o pipefail && python3 beatking/asc.py ${{ needs.pick.outputs.step }} 2>&1 | tee /tmp/out/asc.log
+      - if: always()
+        run: rm -f /tmp/key.p8
+      - if: always()
+        run: |
+          cd /tmp/out && git init -q -b bklog-asc && git config user.name gh && git config user.email gh@users.noreply.github.com
+          git add . && git commit -qm "${GITHUB_SHA::7}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" bklog-asc
+
+  sim:
+    needs: pick
+    if: needs.pick.outputs.step == 'sim' || needs.pick.outputs.step == 'setup'
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          X=$(ls -d /Applications/Xcode_26*.app /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1); [ -z "$X" ] && X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version; brew install xcodegen
+      - run: |
+          mkdir -p /tmp/out; cd beatking && xcodegen generate
+          set -o pipefail; xcodebuild -project BeatKing.xcodeproj -scheme BeatKing -configuration Debug -sdk iphonesimulator -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO build > /tmp/build.log 2>&1 && echo BUILD_OK > /tmp/out/build.txt || { grep -E "error:|warning: unre|xcodebuild: error" /tmp/build.log | head -40 > /tmp/out/build.txt; tail -40 /tmp/build.log >> /tmp/out/build.txt; exit 1; }
+          xcodebuild -version >> /tmp/out/build.txt; grep -A2 -i "google-mobile-ads" BeatKing.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved >> /tmp/out/build.txt || true
+      - run: bash beatking/simtest.sh || true
+      - if: always()
+        run: |
+          mkdir -p /tmp/out && cd /tmp/out && git init -q -b bklog-sim && git config user.name gh && git config user.email gh@users.noreply.github.com
+          echo "${GITHUB_SHA::7}" > sha.txt && git add . && git commit -qm "${GITHUB_SHA::7}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" bklog-sim
