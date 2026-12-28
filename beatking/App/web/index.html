@@ -100,7 +100,7 @@ const DAY=[['꼬마 케이크','케이크가 작게 시작해요',r=>r.w0=95],['
 const ymd=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const dayRule=()=>{const d=new Date();return DAY[Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)%7]};
 const today=()=>{const d=ymd();if(mem.day?.d!==d)mem.day={d,left:3,best:0};return mem.day};
-const LINK='',esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const LINK='https://apps.apple.com/app/id6853089862',esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const buzz=v=>app('buzz',{k:Array.isArray(v)||v>60?2:1});
 
 /* ---------- 말: 한국어로 쓰고, 영어 화면이면 바꿔 보여 준다 ---------- */

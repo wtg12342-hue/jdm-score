@@ -109,3 +109,8 @@ targets:
         PRODUCT_NAME: BeatKing
         CODE_SIGN_STYLE: Automatic
         OTHER_LDFLAGS: -ObjC
+      configs:
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER: PROFILE_NAME_HERE
