@@ -36,7 +36,8 @@ jobs:
   sim:
     needs: pick
     if: needs.pick.outputs.step == 'sim' || needs.pick.outputs.step == 'setup'
-    runs-on: macos-15-intel
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -50,8 +51,8 @@ jobs:
       - run: bash beatking/simtest.sh || true
       - if: always()
         run: |
-          mkdir -p /tmp/out && cd /tmp/out && git init -q -b bklog-sim && git config user.name gh && git config user.email gh@users.noreply.github.com
-          echo "${GITHUB_SHA::7}" > sha.txt && git add . && git commit -qm "${GITHUB_SHA::7}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" bklog-sim
+          mkdir -p /tmp/out && cd /tmp/out && git init -q -b bklog-sim-${{ matrix.os }} && git config user.name gh && git config user.email gh@users.noreply.github.com
+          echo "${GITHUB_SHA::7}" > sha.txt && git add . && git commit -qm "${GITHUB_SHA::7}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" bklog-sim-${{ matrix.os }}
 
   upload:
     needs: pick

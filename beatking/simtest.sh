@@ -13,12 +13,15 @@ await W(4000);const q=s=>document.querySelector(s);L('title '+(q('h1')?.textCont
 const r=await fetch('art/sfx.mp3');L('fetch '+r.status+' '+(await r.arrayBuffer()).byteLength);
 await W(5000);q('[data-a=go]').click();await W(2500);const cv=q('#cv');for(let i=0;i<14;i++){cv.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));await W(1090)}
 await W(1500);L('floor '+q('#floor').textContent);await W(9000);L('over '+!!q('.main')+' '+(q('.box')?.textContent||'').slice(0,60));
-L('store '+(localStorage.getItem('moon-tteok')||'').length);await W(45000);
+L('store '+(localStorage.getItem('moon-tteok')||'').length);await W(16000);
 const a=q('[data-a=x2]')||q('[data-a=aditem]')||q('[data-a=adgo]');L('ad button '+(a&&a.dataset.a));a&&a.click();await W(9000);L('after ad cover '+!!q('.adwait'));})();
 J
 xcrun simctl launch "$DEV" com.apple.Preferences >/dev/null; sleep 40
+touch /tmp/mark; xcrun simctl spawn "$DEV" log stream --style compact --predicate 'process == "BeatKing" OR ((process CONTAINS "WebKit" OR process == "ReportCrash" OR process == "runningboardd" OR process == "SpringBoard") AND (messageType == error OR messageType == fault OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "unresponsive"))' > /tmp/stream.log 2>&1 &
 SIMCTL_CHILD_MOMO_TEST="$JS" xcrun simctl launch "$DEV" $ID -AppleLanguages "(ko)" -AppleLocale ko_KR
-for n in $(seq -w 1 22); do sleep 8; xcrun simctl io "$DEV" screenshot $O/s$n.png; done
-xcrun simctl spawn "$DEV" log show --last 6m --predicate 'process == "BeatKing"' 2>/dev/null | grep -E "MOMOLOG|Google|crash|GAD" | cut -c1-300 | tail -n 60 > $O/app.log
+for n in $(seq -w 1 26); do sleep 4; xcrun simctl io "$DEV" screenshot $O/s$n.png; ps -axo rss,pid,comm | grep -E 'WebKit.(WebContent|GPU)|BeatKing' | grep -v grep | awk -v n=$n '{print n,$1/1024"MB",$2,$NF}' | sed 's#/.*/##' >> $O/mem.txt; done
+grep -E "MOMOLOG|erminat|nresponsive|jetsam|crash" /tmp/stream.log | cut -c1-420 | head -n 150 > $O/app.log
+for c in $(find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports -newer /tmp/mark -name "*.ips" 2>/dev/null); do echo "== $c" >> $O/crash.txt; head -c 6000 "$c" >> $O/crash.txt; done
+uptime >> $O/size.txt; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize >> $O/size.txt
 for f in $O/*.png; do sips -Z 700 "$f" >/dev/null; done
 xcrun simctl spawn "$DEV" launchctl list | grep -i beatking >> $O/app.log || echo "NOT RUNNING" >> $O/app.log

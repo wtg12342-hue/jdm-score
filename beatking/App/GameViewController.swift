@@ -106,7 +106,12 @@ final class GameViewController: UIViewController, WKScriptMessageHandler, WKNavi
     func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         decisionHandler([GameFiles.scheme, "about"].contains(a.request.url?.scheme ?? "") ? .allow : .cancel)
     }
-    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { w.reload() }
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
+        #if DEBUG
+        NSLog("MOMOLOG web process ended, reloading")
+        #endif
+        w.reload()
+    }
 
     #if DEBUG
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
