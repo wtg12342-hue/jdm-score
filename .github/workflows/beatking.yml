@@ -17,7 +17,7 @@ jobs:
 
   asc:
     needs: pick
-    if: contains(fromJSON('["setup","meta","submit","status"]'), needs.pick.outputs.step)
+    if: contains(fromJSON('["setup","meta","age","submit","status"]'), needs.pick.outputs.step)
     runs-on: ubuntu-latest
     env: { ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}", ASC_ISSUER_ID: "${{ secrets.ASC_ISSUER_ID }}" }
     steps:

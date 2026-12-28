@@ -126,6 +126,19 @@ def version():
 
 def patch(t, i, a, soft=False): return call("PATCH", f"/{t}/{i}", {"data": {"type": t, "id": i, "attributes": a}}, soft=soft)
 
+def age(iid=None):
+    iid = iid or call("GET", f"/apps/{APP}/appInfos")["data"][0]["id"]
+    step("age rating")
+    ar = call("GET", f"/appInfos/{iid}/ageRatingDeclaration", soft=True)
+    if ar:
+        cur = ar["data"]["attributes"]; print("  before", cur)
+        enums = ["alcoholTobaccoOrDrugUseOrReferences", "contests", "gamblingSimulated", "gunsOrOtherWeapons", "horrorOrFearThemes", "matureOrSuggestiveThemes", "medicalOrTreatmentInformation", "profanityOrCrudeHumor", "sexualContentGraphicAndNudity", "sexualContentOrNudity", "violenceCartoonOrFantasy", "violenceRealistic", "violenceRealisticProlongedGraphicOrSadistic"]
+        new = {q: ("NONE" if q in enums else (True if q == "advertising" else False)) for q in cur if q in enums or q in ("advertising", "gambling", "lootBox", "unrestrictedWebAccess", "ageAssurance", "healthOrWellnessTopics", "messagingAndChat", "parentalControls", "userGeneratedContent", "datingAndRelationships", "sharedLocation", "socialMedia", "socialMediaAgeRestricted")}
+        if "profanityOrCrudeHumor" in new: new["profanityOrCrudeHumor"] = "INFREQUENT_OR_MILD"  # 방귀 소리 하나가 있어요
+        print("  not answered here:", [q for q in cur if q not in new])
+        r = patch("ageRatingDeclarations", ar["data"]["id"], new, soft=True)
+        if r: print("  after", r["data"]["attributes"])
+
 def meta():
     v = version(); vid = v["id"]
     patch("appStoreVersions", vid, {"versionString": VER, "copyright": "2026 JDM 드럼 스튜디오", "releaseType": "AFTER_APPROVAL"})
@@ -156,16 +169,7 @@ def meta():
     d = call("GET", f"/appStoreVersions/{vid}/appStoreReviewDetail", ok=(200, 404)).get("data")
     if d: patch("appStoreReviewDetails", d["id"], ra)
     else: call("POST", "/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": ra, "relationships": {"appStoreVersion": rel("appStoreVersions", vid)}}})
-    step("age rating")
-    ar = call("GET", f"/appInfos/{iid}/ageRatingDeclaration", soft=True)
-    if ar:
-        cur = ar["data"]["attributes"]; print("  before", cur)
-        enums = ["alcoholTobaccoOrDrugUseOrReferences", "contests", "gamblingSimulated", "gunsOrOtherWeapons", "horrorOrFearThemes", "matureOrSuggestiveThemes", "medicalOrTreatmentInformation", "profanityOrCrudeHumor", "sexualContentGraphicAndNudity", "sexualContentOrNudity", "violenceCartoonOrFantasy", "violenceRealistic", "violenceRealisticProlongedGraphicOrSadistic"]
-        new = {q: ("NONE" if q in enums else (True if q == "advertising" else False)) for q in cur if q in enums or q in ("advertising", "gambling", "lootBox", "unrestrictedWebAccess", "ageAssurance", "healthOrWellnessTopics", "messagingAndChat", "parentalControls", "userGeneratedContent", "seventeenPlus") and q != "seventeenPlus"}
-        if "profanityOrCrudeHumor" in new: new["profanityOrCrudeHumor"] = "INFREQUENT_OR_MILD"  # 방귀 소리 하나가 있어요
-        print("  not answered here:", [q for q in cur if q not in new])
-        r = patch("ageRatingDeclarations", ar["data"]["id"], new, soft=True)
-        if r: print("  after", r["data"]["attributes"])
+    age(iid)
     step("price: free")
     pts = call("GET", f"/apps/{APP}/appPricePoints", params={"filter[territory]": "USA", "limit": 200})["data"]
     free = next(p for p in pts if float(p["attributes"]["customerPrice"]) == 0)
@@ -208,4 +212,4 @@ def submit():
     if not items: call("POST", "/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {"reviewSubmission": rel("reviewSubmissions", rs["id"]), "appStoreVersion": rel("appStoreVersions", vid)}}})
     r = patch("reviewSubmissions", rs["id"], {"submitted": True}); print("SUBMITTED:", r["data"]["attributes"]["state"])
 
-if __name__ == "__main__": {"setup": setup, "meta": meta, "status": status, "submit": submit}[sys.argv[1]]()
+if __name__ == "__main__": {"setup": setup, "meta": meta, "age": age, "status": status, "submit": submit}[sys.argv[1]]()
