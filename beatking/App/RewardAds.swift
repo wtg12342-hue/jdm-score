@@ -6,7 +6,11 @@ import GoogleMobileAds
 final class RewardAds: NSObject, FullScreenContentDelegate {
     enum Outcome: String { case ok, no, free }
     static let shared = RewardAds()
+#if DEBUG
+    private static let unit = "ca-app-pub-3940256099942544/1712485313" // Google's public demo ad
+#else
     private static let unit = "ca-app-pub-3432489396327840/9315934302"
+#endif
     private var ad: RewardedAd?
     private var loading = false
     private var earned = false
@@ -20,7 +24,11 @@ final class RewardAds: NSObject, FullScreenContentDelegate {
             let x = Extras()
             x.additionalParameters = ["npa": "1"]
             r.register(x)
-            ad = try? await RewardedAd.load(with: Self.unit, request: r)
+            do { ad = try await RewardedAd.load(with: Self.unit, request: r) } catch {
+                #if DEBUG
+                NSLog("MOMOLOG ad load failed %@", error.localizedDescription)
+                #endif
+            }
             ad?.fullScreenContentDelegate = self
             loading = false
         }

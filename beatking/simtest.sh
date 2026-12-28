@@ -13,12 +13,12 @@ await W(4000);const q=s=>document.querySelector(s);L('title '+(q('h1')?.textCont
 const r=await fetch('art/sfx.mp3');L('fetch '+r.status+' '+(await r.arrayBuffer()).byteLength);
 await W(5000);q('[data-a=go]').click();await W(2500);const cv=q('#cv');for(let i=0;i<14;i++){cv.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));await W(1090)}
 await W(1500);L('floor '+q('#floor').textContent);await W(9000);L('over '+!!q('.main')+' '+(q('.box')?.textContent||'').slice(0,60));
-L('store '+(localStorage.getItem('moon-tteok')||'').length);await W(4000);
+L('store '+(localStorage.getItem('moon-tteok')||'').length);await W(45000);
 const a=q('[data-a=x2]')||q('[data-a=aditem]')||q('[data-a=adgo]');L('ad button '+(a&&a.dataset.a));a&&a.click();await W(9000);L('after ad cover '+!!q('.adwait'));})();
 J
 xcrun simctl launch "$DEV" com.apple.Preferences >/dev/null; sleep 40
 SIMCTL_CHILD_MOMO_TEST="$JS" xcrun simctl launch "$DEV" $ID -AppleLanguages "(ko)" -AppleLocale ko_KR
-for n in $(seq -w 1 12); do sleep 8; xcrun simctl io "$DEV" screenshot $O/s$n.png; done
+for n in $(seq -w 1 22); do sleep 8; xcrun simctl io "$DEV" screenshot $O/s$n.png; done
 xcrun simctl spawn "$DEV" log show --last 6m --predicate 'process == "BeatKing"' 2>/dev/null | grep -E "MOMOLOG|Google|crash|GAD" | cut -c1-300 | tail -n 60 > $O/app.log
 for f in $O/*.png; do sips -Z 700 "$f" >/dev/null; done
 xcrun simctl spawn "$DEV" launchctl list | grep -i beatking >> $O/app.log || echo "NOT RUNNING" >> $O/app.log
