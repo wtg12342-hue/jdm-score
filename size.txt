@@ -1,0 +1,19 @@
+ 39M	/tmp/dd/Build/Products/Debug-iphonesimulator/BeatKing.app
+__preview.dylib
+AppIcon60x60@2x.png
+AppIcon76x76@2x~ipad.png
+Assets.car
+BeatKing
+BeatKing.debug.dylib
+en.lproj
+Frameworks
+Info.plist
+ko.lproj
+PkgInfo
+PrivacyInfo.xcprivacy
+web
+    iPhone 16 (06AAB959-2B6C-4DF0-98E2-359877513300) (Shutdown) 
+13:17  up 20 mins, 1 user, load averages: 186.06 300.64 274.44
+Apple M1 (Virtual)
+3
+7516192768
