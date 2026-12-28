@@ -109,6 +109,7 @@ targets:
         PRODUCT_NAME: BeatKing
         CODE_SIGN_STYLE: Automatic
         OTHER_LDFLAGS: -ObjC
+        TARGETED_DEVICE_FAMILY: "1"
       configs:
         Release:
           CODE_SIGN_STYLE: Manual

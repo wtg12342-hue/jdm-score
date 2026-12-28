@@ -80,6 +80,7 @@ jobs:
             (grep -E "error" /tmp/archive.log | head -30; tail -n 30 /tmp/archive.log) >> /tmp/out/upload.log; exit 1
           fi
           tail -n 2 /tmp/archive.log >> /tmp/out/upload.log
+          plutil -extract UIDeviceFamily json -o - /tmp/BK.xcarchive/Products/Applications/BeatKing.app/Info.plist >> /tmp/out/upload.log; echo >> /tmp/out/upload.log
           find /tmp/BK.xcarchive -name PrivacyInfo.xcprivacy >> /tmp/out/upload.log
           for f in $(find /tmp/BK.xcarchive -path "*oogle*" -name PrivacyInfo.xcprivacy | tr ' ' '?'); do plutil -convert json -o - "$f" >> /tmp/out/upload.log; echo >> /tmp/out/upload.log; done
           du -sh /tmp/BK.xcarchive/Products/Applications/BeatKing.app >> /tmp/out/upload.log
