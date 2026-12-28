@@ -57,22 +57,31 @@ jobs:
   upload:
     needs: pick
     if: needs.pick.outputs.step == 'upload'
-    runs-on: macos-15
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env: { TEAM_ID: Y77VBBPT56, ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}", ASC_ISSUER_ID: "${{ secrets.ASC_ISSUER_ID }}" }
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - name: first mac wins
+        id: lock
+        run: |
+          if curl -sf -X POST -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/${{ github.repository }}/git/refs -d "{\"ref\":\"refs/tags/bk-lock-${{ github.run_number }}\",\"sha\":\"${{ github.sha }}\"}" >/dev/null; then echo "go=1" >> $GITHUB_OUTPUT; else echo "another mac has it"; fi
+      - if: steps.lock.outputs.go
+        run: |
           X=$(ls -d /Applications/Xcode_26*.app /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1); [ -z "$X" ] && X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$X/Contents/Developer"; mkdir -p /tmp/out; xcodebuild -version | tee /tmp/out/upload.log; brew install xcodegen
-      - env: { ASC_KEY_P8: "${{ secrets.ASC_KEY_P8 }}" }
+      - if: steps.lock.outputs.go
+        env: { ASC_KEY_P8: "${{ secrets.ASC_KEY_P8 }}" }
         run: |
           mkdir -p ~/.appstoreconnect/private_keys; printf '%s\n' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
           echo "KEY=$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8" >> $GITHUB_ENV
-      - run: |
+      - if: steps.lock.outputs.go
+        run: |
           pip3 install --break-system-packages -q pyjwt cryptography requests 2>/dev/null || pip3 install -q pyjwt cryptography requests
           python3 beatking/signing.py setup
-      - run: |
+      - if: steps.lock.outputs.go
+        run: |
           cd beatking && sed -i '' "s/DEVELOPMENT_TEAM: \"\"/DEVELOPMENT_TEAM: \"$TEAM_ID\"/; s/CURRENT_PROJECT_VERSION: \"1\"/CURRENT_PROJECT_VERSION: \"${{ github.run_number }}\"/; s/PROFILE_NAME_HERE/$PROFILE_NAME/" project.yml
           xcodegen generate
           if ! xcodebuild -project BeatKing.xcodeproj -scheme BeatKing -configuration Release -destination 'generic/platform=iOS' -archivePath /tmp/BK.xcarchive \
@@ -84,7 +93,8 @@ jobs:
           find /tmp/BK.xcarchive -name PrivacyInfo.xcprivacy >> /tmp/out/upload.log
           for f in $(find /tmp/BK.xcarchive -path "*oogle*" -name PrivacyInfo.xcprivacy | tr ' ' '?'); do plutil -convert json -o - "$f" >> /tmp/out/upload.log; echo >> /tmp/out/upload.log; done
           du -sh /tmp/BK.xcarchive/Products/Applications/BeatKing.app >> /tmp/out/upload.log
-      - run: |
+      - if: steps.lock.outputs.go
+        run: |
           cat > /tmp/export.plist <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -102,11 +112,11 @@ jobs:
           set -o pipefail
           xcodebuild -exportArchive -archivePath /tmp/BK.xcarchive -exportOptionsPlist /tmp/export.plist -exportPath /tmp/export -allowProvisioningUpdates \
             -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tail -n 40 | tee -a /tmp/out/upload.log
-      - if: always()
+      - if: always() && steps.lock.outputs.go
         run: python3 beatking/signing.py cleanup || true
-      - if: always()
+      - if: always() && steps.lock.outputs.go
         run: rm -rf ~/.appstoreconnect
-      - if: always()
+      - if: always() && steps.lock.outputs.go
         run: |
           sed -i '' "s/$ASC_KEY_ID/***/g; s/$ASC_ISSUER_ID/***/g" /tmp/out/upload.log
           cd /tmp/out && git init -q -b bklog-up && git config user.name gh && git config user.email gh@users.noreply.github.com
