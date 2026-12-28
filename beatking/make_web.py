@@ -18,7 +18,7 @@ s = s.replace('"Noto Sans KR","Apple SD Gothic Neo"', '"Apple SD Gothic Neo"').r
 # 노치와 아래 막대를 피한다
 r(':root{color-scheme:light;', ':root{--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);color-scheme:light;')
 r('#hud{position:fixed;left:18px;top:12px;', '#hud{position:fixed;left:18px;top:calc(12px + var(--st));')
-r('#pop{position:fixed;left:0;right:0;top:12%;', '#pop{position:fixed;left:0;right:0;top:calc(9% + var(--st));')
+r('#pop{position:fixed;left:150px;right:0;top:12%;', '#pop{position:fixed;left:150px;right:0;top:calc(9% + var(--st));')
 r('.purse{position:fixed;right:14px;top:14px;', '.purse{position:fixed;right:14px;top:calc(14px + var(--st));')
 r('.pv{position:sticky;top:0;', '.pv{position:sticky;top:var(--st);')
 r('#ui [data-a=back]{position:sticky;bottom:12px;', '#ui [data-a=back]{position:sticky;bottom:calc(12px + var(--sb));')
