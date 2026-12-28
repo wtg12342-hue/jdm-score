@@ -13,14 +13,16 @@ await W(4000);const q=s=>document.querySelector(s);L('title '+(q('h1')?.textCont
 const r=await fetch('art/sfx.mp3');L('fetch '+r.status+' '+(await r.arrayBuffer()).byteLength);
 await W(5000);q('[data-a=go]').click();await W(2500);const cv=q('#cv');for(let i=0;i<14;i++){cv.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));await W(1090)}
 await W(1500);L('floor '+q('#floor').textContent);await W(9000);L('over '+!!q('.main')+' '+(q('.box')?.textContent||'').slice(0,60));
-L('store '+(localStorage.getItem('moon-tteok')||'').length);await W(16000);
-const a=q('[data-a=x2]')||q('[data-a=aditem]')||q('[data-a=adgo]');L('ad button '+(a&&a.dataset.a));a&&a.click();await W(9000);L('after ad cover '+!!q('.adwait'));})();
+L('store '+(localStorage.getItem('moon-tteok')||'').length);
+let runs=0,t0=performance.now();while(performance.now()-t0<330000){const b=q('[data-a=back]')||q('[data-a=go]')||q('[data-a=again]')||q('.main');if(b){b.click();await W(1500);}
+if(runs%3==1){const w=q('[data-a=ward]');if(w){w.click();await W(900);q('[data-a=back]')?.click();await W(500)}}
+for(let i=0;i<30&&!q('.main');i++){cv.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));await W(1085)}runs++;L('run '+runs+' '+q('#floor').textContent+' t'+Math.round((performance.now()-t0)/1000))}L('SOAK DONE '+runs)})();
 J
-xcrun simctl launch "$DEV" com.apple.Preferences >/dev/null; sleep 40
+xcrun simctl launch "$DEV" com.apple.Preferences >/dev/null; sleep 150
 touch /tmp/mark; xcrun simctl spawn "$DEV" log stream --style compact --predicate 'process == "BeatKing" OR ((process CONTAINS "WebKit" OR process == "ReportCrash" OR process == "runningboardd" OR process == "SpringBoard") AND (messageType == error OR messageType == fault OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "unresponsive"))' > /tmp/stream.log 2>&1 &
 SIMCTL_CHILD_MOMO_TEST="$JS" xcrun simctl launch "$DEV" $ID -AppleLanguages "(ko)" -AppleLocale ko_KR
-for n in $(seq -w 1 26); do sleep 4; xcrun simctl io "$DEV" screenshot $O/s$n.png; ps -axo rss,pid,comm | grep -E 'WebKit.(WebContent|GPU)|BeatKing' | grep -v grep | awk -v n=$n '{print n,$1/1024"MB",$2,$NF}' | sed 's#/.*/##' >> $O/mem.txt; done
-grep -E "MOMOLOG|erminat|nresponsive|jetsam|crash" /tmp/stream.log | cut -c1-420 | head -n 150 > $O/app.log
+for n in $(seq -w 1 60); do sleep 6; xcrun simctl io "$DEV" screenshot $O/s$n.png; ps -axo rss,pid,comm | grep -E 'WebKit.(WebContent|GPU)|BeatKing' | grep -v grep | awk -v n=$n '{print n,$1/1024"MB",$2,$NF}' | sed 's#/.*/##' >> $O/mem.txt; done
+grep -E "MOMOLOG|didTerminate|processDid|nresponsive|crash" /tmp/stream.log | grep -v runningboardd | cut -c1-420 | head -n 150 > $O/app.log
 for c in $(find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports -newer /tmp/mark -name "*.ips" 2>/dev/null); do echo "== $c" >> $O/crash.txt; head -c 6000 "$c" >> $O/crash.txt; done
 uptime >> $O/size.txt; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize >> $O/size.txt
 for f in $O/*.png; do sips -Z 700 "$f" >/dev/null; done
