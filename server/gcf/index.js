@@ -24,6 +24,7 @@ functions.http('app', async (req, res) => {
     if (req.path === '/ev' && req.method === 'POST') { await ev(req.body); return res.status(204).send(''); }
     if (req.path === '/admin/summary' && req.method === 'GET') return res.json(await adminSummary(req));
     if (req.path === '/admin/gift' && req.method === 'POST') return res.json(await adminGift(req));
+    if (req.path === '/admin/errors' && req.method === 'GET') return res.json(await adminErrors(req));
     return res.send('JDM Pro server OK');
   } catch (e) {
     console.error(e);
@@ -110,7 +111,7 @@ async function cancel(req) {
 /* 익명 이용 통계: 기기마다 무작위 번호 하나(이름·이메일·위치 없음). 날짜별 숫자만 올려요.
    stats/{날짜} : 들어온 기기 수(웹·아이폰·갤럭시), 악보 열기·노래 붙이기·맞추기·저장·보내기 횟수
    devices/{번호} : 처음·마지막으로 온 날 (7일·30일 기기 수 세기용)  */
-const EVK = ['visit', 'open', 'song', 'sync', 'save', 'share'];
+const EVK = ['visit', 'open', 'song', 'sync', 'save', 'share', 'freeloop', 'err'];
 async function ev(b) {
   if (typeof b === 'string') { try { b = JSON.parse(b) } catch (e) { return } }
   if (Buffer.isBuffer(b)) { try { b = JSON.parse(b.toString('utf8')) } catch (e) { return } }
@@ -128,6 +129,18 @@ async function ev(b) {
     if (!gs.exists) { upd.newdev = inc(1); await g.set({ p, first: day, last: day }) } else await g.set({ p, last: day }, { merge: true });
   }
   if (Object.keys(upd).length) await db.doc(`stats/${day}`).set({ day, ...upd }, { merge: true });
+  // 앱에서 난 오류 (익명): 한 번에 3개까지, 글자 수 제한. 같은 오류는 하루에 한 줄로 모아 횟수만 올려요
+  const es = Array.isArray(b.e) ? b.e.slice(0, 3) : [];
+  for (const m0 of es) {
+    const m = String(m0 || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 300); if (!m) continue;
+    const id = day + '_' + require('crypto').createHash('sha1').update(m).digest('hex').slice(0, 16);
+    await db.doc(`errors/${id}`).set({ day, m, v: String(b.v || '').slice(0, 12), p, n: inc(1), t: Date.now() }, { merge: true });
+  }
+}
+async function adminErrors(req) {
+  if (!(await adminUid(req))) return { ok: false, error: 'not-admin' };
+  const q = await db.collection('errors').orderBy('t', 'desc').limit(60).get();
+  return { ok: true, rows: q.docs.map(d => d.data()) };
 }
 /* 학생 Pro 선물: 관리자가 이메일로 계정을 찾아 Pro를 켜거나 끔. 장부에 한 줄 남김 */
 async function adminUid(req) {
