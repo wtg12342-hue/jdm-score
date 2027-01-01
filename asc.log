@@ -1,0 +1,15 @@
+
+== status
+version 1.0.0 WAITING_FOR_REVIEW
+  build 18 VALID False
+  build 15 VALID False
+  build 8 VALID False
+  build 6 VALID False
+  build 2 VALID False
+  attached build 18
+  shots en-US APP_IPHONE_67 [('en-1.png', 'COMPLETE'), ('en-2.png', 'COMPLETE'), ('en-3.png', 'COMPLETE'), ('en-4.png', 'COMPLETE'), ('en-5.png', 'COMPLETE')]
+  shots ko APP_IPHONE_67 [('ko-1.png', 'COMPLETE'), ('ko-2.png', 'COMPLETE'), ('ko-3.png', 'COMPLETE'), ('ko-4.png', 'COMPLETE'), ('ko-5.png', 'COMPLETE')]
+  rating FOUR_PLUS ALL WAITING_FOR_REVIEW
+  name ko 나는야 박자킹 / 햄스터와 쌓는 한 손가락 박자 게임 https://wtg12342-hue.github.io/jdm-score/beatking/privacy.html
+  name en-US Beat King: Hamster Stack / One-tap rhythm stacking game https://wtg12342-hue.github.io/jdm-score/beatking/privacy.html
+  review WAITING_FOR_REVIEW 2026-12-28T14:11:20.326Z
