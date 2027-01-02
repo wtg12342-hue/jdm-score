@@ -339,7 +339,12 @@ function findStaves(c,_boost){
       const med=w.length<=3?median([...w].sort((a,b)=>a-b).slice(0,-1)):median(w);
       // (a squeezed last bar - a one-bar rest at the end of a line - is real when merging it would make a bar far too wide)
       const keepLast=i=>!global.__narrowOld&&i===w.length-1&&i>0&&w[i]>=sp*6&&w[i-1]+w[i]>med*1.6;
-      for(let i=0;i<w.length;i++){if(w[i]<med*0.4&&!keepLast(i)&&edges.length>2){
+      // (3.68) a short bar is real when the barlines around it are clean ones: full height with nothing beside them in the staff
+      // (a stray detection is a stem, with its notehead at its side). A bar with one note and a long rest is printed this narrow
+      const clean=x=>{if(x===s.x0||x===s.x1)return true;const q=s.at(Math.round(x)),g=Math.max(2,Math.round(sp*0.45));let k=0,c=0;
+        const gg=(q.b-q.t)/4,lt=Math.max(2,sp*0.16);for(const dx of [-g,-g+1,g-1,g])for(let y=Math.round(q.t+2);y<=Math.round(q.b-2);y++){const rr=(y-q.t)/gg;if(Math.abs(rr-Math.round(rr))*gg<=lt)continue;const xx=Math.round(x)+dx;if(xx<0||xx>=W)continue;c++;k+=m[y*W+xx]}return c>0&&k/c<0.04};
+      const keepShort=i=>!global.__shortOld&&w[i]>=sp*5&&w[i]>=med*0.3&&clean(edges[i])&&clean(edges[i+1]);
+      for(let i=0;i<w.length;i++){if(w[i]<med*0.4&&!keepLast(i)&&!keepShort(i)&&edges.length>2){
         // drop the inner edge that bounds the narrow measure
         const drop=i===0?1:(i===w.length-1?edges.length-2:(w[i-1]<w[i+1]?i:i+1));
         edges.splice(drop,1);changed=true;break}}
